@@ -6,6 +6,7 @@ Defensa en profundidad para código propio de Tierra; no es una frontera de segu
 from __future__ import annotations
 
 import ast
+import os
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,15 @@ DUNDER_PERMITIDOS = frozenset({
     "__init__", "__name__", "__str__", "__repr__", "__eq__", "__len__", "__iter__", "__next__",
     "__hash__", "__lt__", "__add__", "__contains__", "__getitem__", "__enter__", "__exit__",
 })
+
+
+def _entorno_hijo() -> dict[str, str]:
+    entorno = {"PYTHONHASHSEED": "0", "PYTHONIOENCODING": "utf-8"}
+    for clave in ("SYSTEMROOT", "SYSTEMDRIVE"):
+        valor = os.environ.get(clave)
+        if valor:
+            entorno[clave] = valor
+    return entorno
 
 
 @dataclass(frozen=True)
@@ -89,7 +99,7 @@ class Verificador:
             try:
                 proceso = subprocess.run(
                     [sys.executable, "-I", str(ruta)], cwd=directorio, capture_output=True, text=True,
-                    timeout=self.tiempo_max, env={"PYTHONHASHSEED": "0", "PYTHONIOENCODING": "utf-8"},
+                    timeout=self.tiempo_max, env=_entorno_hijo(),
                     preexec_fn=self._limites(),
                 )
             except subprocess.TimeoutExpired:
