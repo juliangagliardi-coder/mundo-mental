@@ -2,6 +2,7 @@
 
 Si se le da un MotorDeCiclos, lo usa para latir (estados, limites y persistencia propios).
 Se detiene al crear el archivo PARAR dentro de la raiz de la mente.
+Si se le da un buzon, atiende hasta 3 mensajes del usuario por latido.
 """
 
 from __future__ import annotations
@@ -10,12 +11,15 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+RESPUESTA_BASICA = "Recibi tu mensaje y lo guarde. Todavia no tengo una voz para responderte con palabras."
+
 
 class TierraViva:
     def __init__(self, aspecto: Any, sistema: Any, reparto: Any, raiz: str | Path = ".mente",
                  ciclo: Any = None, conceptos: Any = None, tareas: tuple[str, ...] | list[str] = (),
                  presupuesto: int = 100, cada_latidos: int = 10, pausa: float = 5.0,
-                 dormir: Callable[[float], None] = time.sleep, motor: Any = None):
+                 dormir: Callable[[float], None] = time.sleep, motor: Any = None,
+                 buzon: Any = None, respondedor: Callable[[str], str] | None = None):
         if cada_latidos < 1 or pausa < 0 or presupuesto < 0:
             raise ValueError("Parametros de vida invalidos")
         self.aspecto = aspecto
@@ -30,6 +34,8 @@ class TierraViva:
         self.pausa = pausa
         self.dormir = dormir
         self.motor = motor
+        self.buzon = buzon
+        self.respondedor = respondedor
         self.latidos = 0
         self.ciclos = 0
         self.fallos_ciclo = 0
@@ -57,12 +63,24 @@ class TierraViva:
             return None
         return resumenes[0].reacciones
 
+    def _atender_buzon(self) -> None:
+        if self.buzon is None:
+            return
+        for mensaje in self.buzon.pendientes()[:3]:
+            try:
+                respuesta = self.respondedor(mensaje["texto"]) if self.respondedor else RESPUESTA_BASICA
+            except Exception as error:
+                respuesta = f"No pude responder: {type(error).__name__}"
+            self.buzon.responder(mensaje["id"], str(respuesta))
+            self.aspecto.narrar("mensaje", "Atendi un mensaje del buzon", id=mensaje["id"])
+
     def un_latido(self) -> dict[str, Any]:
         self.reparto.nuevo_latido()
         reacciones = self._latir()
         if reacciones is None:
             return {"reacciones": 0, "ciclo": False, "pausado": True}
         self.latidos += 1
+        self._atender_buzon()
         self._tranquilos = 0 if reacciones else self._tranquilos + 1
         ciclo_ejecutado = False
         if self.ciclo is not None and self._tranquilos >= self.cada_latidos:
