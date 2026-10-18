@@ -20,16 +20,20 @@ PROBLEMAS = {
 }
 
 NL = chr(10)
+LIMPIAR = '+#!?x- '
+RUIDO = '.,;:()[]*"' + chr(39)
 
 
 def _norm(texto: str) -> str:
-    return ''.join(c for c in texto.strip().lower() if c not in '+#!?x- ')
+    return ''.join(c for c in texto.strip().lower() if c not in LIMPIAR)
 
 
 def es_solucion(id_: str, texto: str) -> bool:
     buenas = {_norm(s) for s in PROBLEMAS[id_]['soluciones']}
-    fichas = texto.replace(',', ' ').split()
-    return any(_norm(f) in buenas for f in fichas[:4])
+    for ficha in texto[:400].split():
+        if _norm(ficha.strip(RUIDO)) in buenas:
+            return True
+    return False
 
 
 def turno(fen: str) -> str:
@@ -51,4 +55,4 @@ def instruccion_ajedrez(id_: str) -> str:
     fen = PROBLEMAS[id_]['fen']
     return (f'Problema de ajedrez: mate en 1 para las {turno(fen)}.' + NL + fen_a_texto(fen) + NL +
             'Mayusculas son piezas blancas y minusculas negras. FEN: ' + fen + NL +
-            'Responde SOLO con la jugada, por ejemplo Qh4 o e2e4.')
+            'Responde en UNA sola linea con la jugada y nada mas. Ejemplos de formato: Qh4 o e2e4.')
