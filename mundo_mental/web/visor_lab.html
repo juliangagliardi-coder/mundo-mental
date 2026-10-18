@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratorio de Tierra</title>
+<style>
+:root{--bg:#f7f6f2;--sf:#fff;--tx:#28251d;--mu:#6b6a65;--ac:#01696f;--bd:#d4d1ca;--ok:#437a22}
+@media(prefers-color-scheme:dark){:root{--bg:#171614;--sf:#1f1e1c;--tx:#cdccca;--mu:#8a8986;--ac:#4f98a3;--bd:#393836;--ok:#6daa45}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--bd)}
+h1{font-size:18px;margin:0;flex:1}main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;max-width:1200px;margin:auto}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+section{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:12px}
+h2{font-size:16px;margin:0 0 8px}button,input{font:inherit;color:inherit}
+button{background:var(--ac);color:#fff;border:0;border-radius:6px;padding:8px 12px;min-height:44px;cursor:pointer}
+button.s{background:none;color:var(--ac);border:1px solid var(--bd)}input[type=text]{width:100%;padding:10px;border:1px solid var(--bd);border-radius:6px;background:var(--bg)}
+.fila{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}.fila>.g{flex:1;min-width:140px}
+.barra{height:8px;background:var(--bd);border-radius:4px;overflow:hidden}.barra i{display:block;height:100%;background:var(--ok)}
+.chat{height:320px;overflow:auto;border:1px solid var(--bd);border-radius:6px;padding:8px;background:var(--bg)}
+.u{color:var(--ac)}.t{margin-bottom:8px}.mu{color:var(--mu);font-size:14px}
+</style>
+</head>
+<body>
+<header><h1>Laboratorio de Tierra</h1>
+<label class="mu"><input type="checkbox" id="son" checked> Sonido</label>
+<button id="ia">Que elija la IA</button></header>
+<main>
+<section><h2>Chat con Tierra</h2><div class="chat" id="chat"></div>
+<div class="fila"><input type="text" id="msg" maxlength="2000" placeholder="Escribe a Tierra"><button id="env">Enviar</button></div>
+<p class="mu" id="aviso"></p></section>
+<section><h2>Secciones por niveles</h2><div id="sec"></div></section>
+<section style="grid-column:1/-1"><h2>Catalogo de entrenamientos</h2>
+<div class="fila"><input type="text" id="q" class="g" placeholder="Buscar: horquilla, sudoku, recursion..."><button class="s" id="bus">Buscar</button></div>
+<div id="cat"></div></section>
+</main>
+<script>
+const $=i=>document.getElementById(i);let audio=null,vistos=-1;
+function h(t,x,c){const e=document.createElement(t);if(x!==undefined)e.textContent=x;if(c)e.className=c;return e}
+function pip(f,d){if(!$('son').checked)return;audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(audio.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+d);o.stop(audio.currentTime+d)}
+async function api(r,d){const x=await fetch('/api/'+r,d?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}:{});const j=await x.json();if(!x.ok)throw new Error(j.error||'Error');return j}
+async function mandar(id){try{const r=await api('asignar',{id});$('aviso').textContent='Enviado: '+r.enunciado;pip(660,.12);chat()}catch(e){$('aviso').textContent=e.message}}
+async function chat(){const j=await api('chat'),c=$('chat');c.replaceChildren();j.chat.forEach(m=>{const d=h('div',undefined,'t');d.append(h('div','Tu: '+m.usuario,'u'),h('div','Tierra: '+(m.tierra||'(esperando...)')));c.append(d)});c.scrollTop=c.scrollHeight;const n=j.chat.filter(m=>m.tierra).length;if(vistos>=0&&n>vistos)pip(880,.25);vistos=n}
+async function secciones(){const j=await api('estado'),s=$('sec');s.replaceChildren();j.secciones.forEach(x=>{const d=h('div',undefined,'fila');const g=h('div',undefined,'g');const l=h('label');const k=h('input');k.type='checkbox';k.checked=x.activa;k.onchange=()=>api('activar',{categoria:x.categoria,activa:k.checked}).then(()=>pip(520,.08));l.append(k,' '+x.categoria+' (nivel '+x.nivel_actual+', '+x.logrados+'/'+x.total+')');const b=h('div',undefined,'barra');const i=h('i');i.style.width=Math.round(x.fraccion*100)+'%';b.append(i);g.append(l,b);if(x.siguiente)g.append(h('div',x.siguiente,'mu'));d.append(g);if(x.siguiente){const m=h('button','Mandar','s');m.onclick=()=>mandar(x.siguiente);const ok=h('button','Hecho','s');ok.onclick=()=>api('marcar',{id:x.siguiente,ok:true}).then(()=>{pip(740,.15);secciones()});const no=h('button','Fallo','s');no.onclick=()=>api('marcar',{id:x.siguiente,ok:false}).then(secciones);d.append(m,ok,no)}s.append(d)})}
+async function buscar(){const j=await api('catalogo?q='+encodeURIComponent($('q').value)),c=$('cat');c.replaceChildren(h('p','Resultados: '+j.total,'mu'));j.items.slice(0,60).forEach(e=>{const d=h('div',undefined,'fila');d.append(h('span',e.id,'g'));const b=h('button','Mandar','s');b.onclick=()=>mandar(e.id);d.append(b);c.append(d)})}
+$('env').onclick=async()=>{const t=$('msg').value.trim();if(!t)return;try{await api('chat',{texto:t});$('msg').value='';pip(600,.08);chat()}catch(e){$('aviso').textContent=e.message}};
+$('msg').onkeydown=e=>{if(e.key==='Enter')$('env').click()};$('bus').onclick=buscar;$('q').onkeydown=e=>{if(e.key==='Enter')buscar()};
+$('ia').onclick=async()=>{try{const r=await api('elegir',{});$('aviso').textContent=r.enunciado;pip(700,.15);chat();secciones()}catch(e){$('aviso').textContent=e.message}};
+chat();secciones();buscar();setInterval(chat,3000);
+</script>
+</body>
+</html>
