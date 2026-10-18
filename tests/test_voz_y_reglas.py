@@ -3,7 +3,7 @@ import json
 from mundo_mental.api_buzon import manejar
 from mundo_mental.conversacion import crear_respondedor
 from mundo_mental.ensenanza import guardar_borrador, normalizar_id, proponer_borrador
-from visor_pestanas import EXTRA, inyectar
+from visor_pestanas import JS_FUNCIONES, agregar_pestanas
 
 
 class Falso:
@@ -82,14 +82,20 @@ def test_api_rutas():
     assert manejar("POST", "/api/ensenar/guardar", json.dumps({**BORRADOR, "id": "doble"}).encode(), b, t, Falso())[0] == 200
 
 
-def test_inyectar_antes_de_iniciar_y_sin_innerhtml():
-    pagina = "codigo\n  iniciar();\n</script>"
-    salida = inyectar(pagina)
-    assert salida.index("RENDER.conversar") < salida.index("iniciar();")
-    assert "innerHTML" not in EXTRA and "insertAdjacentHTML" not in EXTRA
-    try:
-        inyectar("sin llamada")
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("debia fallar")
+PAGINA = 'a const PESTANAS=[["resumen","Resumen"],["x","X"]]; b const RENDER={resumen:rResumen,x:y}; c'
+
+
+def test_agregar_pestanas_con_anclas_exactas():
+    s = agregar_pestanas(PAGINA)
+    assert s is not None
+    assert '["conversar","Conversar"]' in s and "resumen:rResumenClaro" in s
+    assert s.index("function rConversar") < s.index("const RENDER={")
+
+
+def test_sin_anclas_o_con_anclas_repetidas_no_toca_la_pagina():
+    assert agregar_pestanas("nada") is None
+    assert agregar_pestanas(PAGINA + PAGINA) is None
+
+
+def test_js_sin_html_inseguro():
+    assert "innerHTML" not in JS_FUNCIONES and "insertAdjacentHTML" not in JS_FUNCIONES
