@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang='es'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Tierra aprende programando</title>
+<style>
+:root{--bg:#f7f6f2;--sf:#fff;--tx:#28251d;--mu:#6b6a65;--ac:#01696f;--bd:#d4d1ca;--ok:#437a22;--er:#a13544}
+@media(prefers-color-scheme:dark){:root{--bg:#171614;--sf:#1f1e1c;--tx:#cdccca;--mu:#8a8986;--ac:#4f98a3;--bd:#393836;--ok:#6daa45;--er:#dd6974}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;gap:16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+h1{font-size:18px;margin:0;flex:1}a{color:var(--ac)}main{max-width:900px;margin:auto;padding:16px}
+.barra{height:10px;background:var(--bd);border-radius:5px;overflow:hidden}.barra i{display:block;height:100%;width:0;background:var(--ok);transition:width .6s}
+.mu{color:var(--mu);font-size:14px}
+details{background:var(--sf);border:1px solid var(--bd);border-radius:8px;margin:8px 0;padding:8px 12px}
+summary{cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:32px}
+.b{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;color:#fff}.b.ok{background:var(--ok)}.b.no{background:var(--er)}.b.in{background:var(--mu)}
+pre{background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:10px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
+.vacio{text-align:center;padding:48px 16px;color:var(--mu)}
+</style>
+</head>
+<body>
+<header><h1>Tierra aprende programando</h1><a href='/'>Volver al laboratorio</a>
+<label class='mu'><input type='checkbox' id='son' checked> Sonido</label></header>
+<main>
+<div class='barra'><i id='bar'></i></div>
+<p class='mu' id='txt'>Cargando...</p>
+<div id='lista'></div>
+</main>
+<script>
+const $=i=>document.getElementById(i);let firma='',audio=null,primera=true;
+function h(t,x,c){const e=document.createElement(t);if(x!==undefined)e.textContent=x;if(c)e.className=c;return e}
+function pip(f,d){if(!$('son').checked)return;audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(audio.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+d);o.stop(audio.currentTime+d)}
+function fila(x){
+  const d=h('details');const s=h('summary');
+  const est=x.ok===true?['HECHO','ok']:x.ok===false?['FALLO','no']:['SIN MODELO','in'];
+  s.append(h('span',est[0],'b '+est[1]),h('strong',x.tema),h('span','intento '+x.intento+' de '+x.maximo,'mu'),h('span',x.motivo,'mu'));
+  d.append(s);
+  if(x.codigo)d.append(h('p','Codigo de Tierra','mu'),h('pre',x.codigo));
+  if(x.detalle)d.append(h('p','Resultado de la prueba','mu'),h('pre',x.detalle));
+  return d}
+async function cargar(){
+  try{
+    const r=await fetch('/api/intentos');const j=await r.json();
+    const a=j.avance;$('bar').style.width=Math.round(a.fraccion*100)+'%';
+    $('txt').textContent='Programacion: '+a.logrados+' de '+a.total+' temas superados (nivel actual '+a.nivel_actual+').';
+    const f=j.intentos.length+':'+(j.intentos[0]?j.intentos[0].t:0);
+    if(f===firma)return;
+    if(!primera&&j.intentos[0]){const u=j.intentos[0];pip(u.ok===true?740:u.ok===false?300:450,.2)}
+    primera=false;firma=f;
+    const l=$('lista');l.replaceChildren();
+    if(!j.intentos.length){l.append(h('div','Tierra aun no ha intentado ningun reto. Arranca aprender_auto para empezar.','vacio'));return}
+    j.intentos.forEach(x=>l.append(fila(x)))
+  }catch(e){$('txt').textContent='No se pudo leer el servidor.'}
+}
+cargar();setInterval(cargar,4000);
+</script>
+</body>
+</html>
