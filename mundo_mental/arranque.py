@@ -6,6 +6,9 @@ Para detenerlo: crear el archivo .mente/PARAR  (o Ctrl+C).
 Por defecto, cuando hay calma Tierra trabaja sola: lee conceptos de la Biblioteca, resuelve las
 tareas del banco y adopta lo que mejora sin regresiones, bajo Autoridad y con reversa.
 
+Si existen el buzon y las tareas del usuario, Tierra contesta los mensajes pendientes en cada ciclo y suma al banco
+las tareas de .mente/tareas_usuario.json (se leen al arrancar: para tareas nuevas, reinicia Tierra).
+
 Evolucion de codigo (opcional): --evolucionar RUTA --objetivo "..." hace que cada cierto numero de
 ciclos Tierra pida al modelo un parche y su prueba de mejora para esa ruta, y lo promueva solo si
 conserva la suite completa y demuestra la mejora. Usa un razonador propio, con mas tokens y mas
@@ -39,22 +42,39 @@ from .tierra import Razonador, RazonadorNulo, crear_tierra
 from .tierra_viva import TierraViva
 from .verificador import Verificador
 
+try:
+    from .atencion_buzon import AtencionBuzon
+    from .buzon import Buzon
+except ImportError:
+    AtencionBuzon = Buzon = None
+
 URL_LOCAL = "http://127.0.0.1:8080/v1"
 SIN_LIMITE = 10**9
 TOPE_HORA = 60
+TOPE_CHAT_HORA = 30
 TOKENS_EVOLUCION = 1500
 TIEMPO_EVOLUCION = 600.0
 CARACTERES_EVOLUCION = 6000
+GRUPOS_DEL_BANCO = ("TAREAS_BASE", "TAREAS_EXTRA", "TAREAS_DIFICILES", "TAREAS_LOTE2")
 
 
 class ReflexionTierra:
-    """Cuando hay calma, Tierra se plantea a si misma una pregunta: asi el modelo tiene que pensar."""
+    """Cuando hay calma, Tierra se plantea a si misma una pregunta: asi el modelo tiene que pensar.
 
-    def __init__(self, tejido: TejidoMental):
+    Si tiene atencion al buzon, antes de reflexionar contesta los mensajes pendientes del usuario.
+    """
+
+    def __init__(self, tejido: TejidoMental, atencion: Any = None):
         self.tejido = tejido
+        self.atencion = atencion
         self.emitidos = 0
 
     def ejecutar(self, conceptos: dict[str, Any], tareas: list[str], presupuesto: int) -> dict[str, Any]:
+        if self.atencion is not None:
+            try:
+                self.atencion.atender()
+            except Exception:
+                pass
         self.tejido.emitir("Tierra", "curiosidad", "Revisar el estado del mundo y decidir en que concentrarme",
                            importancia=0.6, destino="Tierra")
         self.emitidos += 1
@@ -113,6 +133,20 @@ def _base_local(url: str) -> str:
     return url.strip().rstrip("/")
 
 
+def banco_con_tareas_del_usuario(raiz: str | Path) -> BancoTareas:
+    """Banco normal, mas las tareas de <raiz>/tareas_usuario.json si ese modulo existe y hay tareas guardadas."""
+    try:
+        from .tareas_usuario import TareasUsuario
+        propias = TareasUsuario(Path(raiz) / "tareas_usuario.json").tareas()
+    except ImportError:
+        return BancoTareas()
+    if not propias:
+        return BancoTareas()
+    from . import banco_tareas as modulo
+    base = tuple(t for nombre in GRUPOS_DEL_BANCO for t in getattr(modulo, nombre, ()))
+    return BancoTareas(base + propias) if base else BancoTareas()
+
+
 def construir_razonadores(url: str = URL_LOCAL, modelo: str = "local",
                           sin_modelo: bool = False) -> tuple[Razonador, Razonador]:
     """Devuelve (razonador general, razonador de decisiones). Solo acepta servidores locales."""
@@ -169,6 +203,8 @@ def construir_mundo(raiz: str | Path, general: Razonador, decisiones: Razonador,
     mentes = conectar_mentes(tejido.sistema, list(tejido.aspectos.values()), decisiones, reparto, margen)
     motor = MotorDeCiclos(tejido, ruta_estado=raiz / "motor.json")
     reflexion = ReflexionTierra(tejido)
+    if AtencionBuzon is not None:
+        reflexion.atencion = AtencionBuzon(Buzon(raiz), RazonadorLimitado(general, TOPE_CHAT_HORA, reloj))
     ciclo: Any = reflexion
     conceptos: Any = None
     tareas: tuple[str, ...] = ()
@@ -176,7 +212,7 @@ def construir_mundo(raiz: str | Path, general: Razonador, decisiones: Razonador,
     if trabajo:
         raiz_trabajo = raiz / "trabajo"
         verificador = Verificador()
-        banco = BancoTareas()
+        banco = banco_con_tareas_del_usuario(raiz)
         libro = Libro(raiz_trabajo / "libro.jsonl", verificador)
         limitador = RazonadorLimitado(general, tope_hora, reloj)
         nucleo_trabajo, _ = construir_tierra(raiz_trabajo, libro, banco, limitador, verificador)
@@ -252,6 +288,8 @@ def main(argumentos: list[str] | None = None) -> int:
           f"Fallos de ciclo: {mundo.vida.fallos_ciclo}. Consultas al modelo: {mente.consultas}. "
           f"Decisiones cambiadas: {mente.cambios}. Respaldos por la formula: {mente.respaldos}. "
           f"Pensamientos concedidos/denegados: {mundo.reparto.concedidos}/{mundo.reparto.denegados}.")
+    if mundo.reflexion.atencion is not None:
+        print(f"Mensajes del buzon contestados: {mundo.reflexion.atencion.respondidos}.")
     if mundo.limitador is not None:
         print(f"Llamadas de trabajo denegadas por el tope horario: {mundo.limitador.denegadas}.")
     if mundo.evolucion is not None:
