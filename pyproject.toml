@@ -4,11 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mundo-mental"
-version = "0.2.0"
-description = "Palacio mental modular con memoria, identidad y evolución segura"
+version = "0.3.0"
+description = "Palacio mental modular con laboratorio visual y aprendizaje verificable"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "python-chess>=1.999",
+    "sympy>=1.12",
+]
 
 [tool.setuptools.packages.find]
 include = ["mundo_mental*"]
