@@ -1,14 +1,16 @@
-'''Servidor del laboratorio de Tierra (nuevo, independiente de cualquier visor anterior).
+'''Servidor del laboratorio de Tierra.
 
-Solo escucha en 127.0.0.1. Usa el Buzon para chatear con Tierra y RutaEstudio para el progreso.
-Paginas: / (laboratorio) y /intentos (intentos del aprendizaje automatico).
+Solo escucha en 127.0.0.1. Paginas: / (laboratorio grafico) y /intentos (detalle de intentos).
 Ejecutar:  python -m mundo_mental.servidor_lab --raiz .mente --puerto 8765
+Para que Tierra resuelva ajedrez desde el tablero, define MUNDO_MENTAL_API_KEY y MUNDO_MENTAL_MODELO.
 '''
 
 from __future__ import annotations
 
 import argparse
 import json
+import threading
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -17,6 +19,8 @@ from urllib.parse import parse_qs, urlparse
 from .aprender_auto import Registro
 from .buzon import Buzon
 from .entrenamientos import buscar
+from .razonador import ConfigRazonador, RazonadorHTTP
+from .retos_ajedrez import PROBLEMAS, es_solucion, instruccion_ajedrez, turno
 from .ruta_estudio import RutaEstudio, enunciado, rutas
 
 MAX_CUERPO = 8192
@@ -32,6 +36,8 @@ class Laboratorio:
         self.buzon = Buzon(raiz)
         self.ruta = RutaEstudio(raiz)
         self.registro = Registro(raiz)
+        self._raz: Any = None
+        self._cerrojo = threading.Lock()
 
     def estado(self) -> dict[str, Any]:
         activas = self.ruta._leer()['activas']
@@ -40,7 +46,45 @@ class Laboratorio:
         return {'secciones': secciones}
 
     def intentos(self) -> dict[str, Any]:
-        return {'intentos': self.registro.ultimos(60), 'avance': self.ruta.avance('programacion')}
+        hechos = self.ruta._leer()['hechos']
+        logrados = sum(1 for i in PROBLEMAS if hechos.get(i) is True)
+        return {'intentos': self.registro.ultimos(60), 'avance': self.ruta.avance('programacion'),
+                'ajedrez': {'logrados': logrados, 'total': len(PROBLEMAS),
+                            'fraccion': logrados / len(PROBLEMAS)}}
+
+    def problemas(self) -> dict[str, Any]:
+        hechos = self.ruta._leer()['hechos']
+        return {'problemas': [{'id': i, 'nombre': p['nombre'], 'fen': p['fen'], 'turno': turno(p['fen']),
+                               'hecho': hechos.get(i)} for i, p in PROBLEMAS.items()]}
+
+    def comprobar(self, id_: str, jugada: str) -> dict[str, Any]:
+        if id_ not in PROBLEMAS:
+            raise KeyError('Problema desconocido')
+        ok = es_solucion(id_, jugada[:40])
+        return {'ok': ok, 'solucion': PROBLEMAS[id_]['soluciones'][-1] if ok else ''}
+
+    def _razonador(self) -> Any:
+        if self._raz is None:
+            config = ConfigRazonador.desde_entorno()
+            if config is None:
+                raise ValueError('Faltan MUNDO_MENTAL_API_KEY y MUNDO_MENTAL_MODELO en la terminal del servidor.')
+            self._raz = RazonadorHTTP(replace(config, tiempo_max=240.0, max_tokens=40), max_llamadas=10 ** 9)
+        return self._raz
+
+    def tierra_ajedrez(self, id_: str) -> dict[str, Any]:
+        if id_ not in PROBLEMAS:
+            raise KeyError('Problema desconocido')
+        raz = self._razonador()
+        with self._cerrojo:
+            crudo = str(raz.responder(instruccion_ajedrez(id_))).strip()
+        if not crudo:
+            raise ValueError('El modelo no respondio (' + (getattr(raz, 'ultimo_error', '') or 'sin motivo') + ').')
+        ok = es_solucion(id_, crudo)
+        self.registro.anotar({'id': id_, 'tema': 'mate en 1: ' + PROBLEMAS[id_]['nombre'], 'reto': id_.rsplit('.', 1)[-1],
+                              'intento': 1, 'maximo': 1, 'ok': ok, 'motivo': 'ok' if ok else 'jugada_incorrecta',
+                              'detalle': '' if ok else 'La jugada no da mate en 1.', 'codigo': crudo[:200]})
+        self.ruta.marcar(id_, ok)
+        return {'respuesta': crudo[:200], 'ok': ok}
 
     def asignar(self, id_: str) -> dict[str, Any]:
         texto = enunciado(id_)
@@ -53,7 +97,7 @@ class Laboratorio:
 
 
 class Manejador(BaseHTTPRequestHandler):
-    server_version = 'LabTierra/2'
+    server_version = 'LabTierra/3'
 
     def log_message(self, formato: str, *args: Any) -> None:
         pass
@@ -95,6 +139,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json(200, lab.estado())
         if url.path == '/api/intentos':
             return self._json(200, lab.intentos())
+        if url.path == '/api/ajedrez':
+            return self._json(200, lab.problemas())
         if url.path == '/api/chat':
             return self._json(200, {'chat': lab.buzon.conversacion(50)})
         if url.path == '/api/catalogo':
@@ -121,9 +167,13 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json(200, lab.asignar(str(d.get('id', ''))))
             if self.path == '/api/elegir':
                 return self._json(200, lab.elegir())
+            if self.path == '/api/ajedrez/comprobar':
+                return self._json(200, lab.comprobar(str(d.get('id', '')), str(d.get('jugada', ''))))
+            if self.path == '/api/ajedrez/tierra':
+                return self._json(200, lab.tierra_ajedrez(str(d.get('id', ''))))
             self._json(404, {'error': 'no existe'})
         except (ValueError, KeyError) as error:
-            self._json(400, {'error': str(error)[:200]})
+            self._json(400, {'error': str(error).strip(Q)[:200]})
 
 
 def main() -> None:

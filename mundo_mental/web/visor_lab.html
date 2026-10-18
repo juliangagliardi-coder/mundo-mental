@@ -8,47 +8,85 @@
 :root{--bg:#f7f6f2;--sf:#fff;--tx:#28251d;--mu:#6b6a65;--ac:#01696f;--bd:#d4d1ca;--ok:#437a22;--er:#a13544}
 @media(prefers-color-scheme:dark){:root{--bg:#171614;--sf:#1f1e1c;--tx:#cdccca;--mu:#8a8986;--ac:#4f98a3;--bd:#393836;--ok:#6daa45;--er:#dd6974}}
 *{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
-header{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--bd)}
-h1{font-size:18px;margin:0;flex:1}main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;max-width:1200px;margin:auto}
-@media(max-width:800px){main{grid-template-columns:1fr}}
-section{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:12px}
-h2{font-size:16px;margin:0 0 8px}button,input{font:inherit;color:inherit}a{color:var(--ac)}
+header{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+h1{font-size:18px;margin:0;flex:1}h2{font-size:16px;margin:0 0 8px}a{color:var(--ac)}
+nav{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid var(--bd);overflow:auto}
+.tab{background:none;color:var(--mu);border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 14px}.tab.on{color:var(--ac);border-bottom-color:var(--ac);font-weight:600}
+main{max-width:1100px;margin:auto;padding:16px}.panel[hidden]{display:none}
+section,.card{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:16px}
+button,input{font:inherit;color:inherit}
 button{background:var(--ac);color:#fff;border:0;border-radius:6px;padding:8px 12px;min-height:44px;cursor:pointer}
 button.s{background:none;color:var(--ac);border:1px solid var(--bd)}input[type=text]{width:100%;padding:10px;border:1px solid var(--bd);border-radius:6px;background:var(--bg)}
 .fila{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}.fila>.g{flex:1;min-width:140px}
-.barra{height:8px;background:var(--bd);border-radius:4px;overflow:hidden}.barra i{display:block;height:100%;background:var(--ok);transition:width .6s}
+.barra{height:8px;background:var(--bd);border-radius:4px;overflow:hidden}.barra i{display:block;height:100%;width:0;background:var(--ok);transition:width .6s}
 .chat{height:320px;overflow:auto;border:1px solid var(--bd);border-radius:6px;padding:8px;background:var(--bg)}
-.u{color:var(--ac)}.t{margin-bottom:8px}.mu{color:var(--mu);font-size:14px}
-.ok{color:var(--ok);font-weight:600}.no{color:var(--er);font-weight:600}
+.u{color:var(--ac)}.t{margin-bottom:8px}.mu{color:var(--mu);font-size:14px}.ok{color:var(--ok);font-weight:600}.no{color:var(--er);font-weight:600}
+.elige{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.elige label{display:flex;gap:8px;align-items:center;font-weight:600;min-height:44px}
+.ajd{display:grid;grid-template-columns:minmax(200px,280px) 1fr;gap:16px}@media(max-width:760px){.ajd{grid-template-columns:1fr}}
+#plist{display:flex;flex-direction:column;gap:6px}#plist button{text-align:left}#plist button.on{border-color:var(--ac);font-weight:600}
+#tab{display:grid;grid-template-columns:repeat(8,1fr);width:min(88vw,448px);border:2px solid var(--bd)}
+.sq{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:min(8vw,38px);cursor:pointer;user-select:none}
+.cla{background:#eeeed2}.osc{background:#769656}.bla{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}.neg{color:#111}
+.sel{outline:3px solid #d19900;outline-offset:-3px}
 </style>
 </head>
 <body>
 <header><h1>Laboratorio de Tierra</h1>
 <label class='mu'><input type='checkbox' id='son' checked> Sonido</label>
 <button id='ia'>Que elija la IA</button></header>
+<nav><button class='tab on' data-p='aprender'>Aprender</button><button class='tab' data-p='ajedrez'>Ajedrez</button><button class='tab' data-p='chat'>Chat</button><button class='tab' data-p='catalogo'>Catalogo</button></nav>
 <main>
-<section style='grid-column:1/-1'><h2>Aprendizaje automatico de programacion</h2>
-<div class='barra'><i id='abar' style='width:0'></i></div>
-<p class='mu' id='atxt'>Cargando...</p>
-<div id='alista'></div>
-<p class='mu'><a href='/intentos'>Ver todos los intentos con su codigo</a></p></section>
+<div class='panel' id='p-aprender'>
+<section><h2>Que quieres que aprenda sola</h2>
+<div class='elige'>
+<div class='card'><label><input type='checkbox' id='act-programacion'> Programacion</label><div class='barra'><i id='bar-programacion'></i></div><p class='mu' id='txt-programacion'></p></div>
+<div class='card'><label><input type='checkbox' id='act-ajedrez'> Ajedrez (mates en 1)</label><div class='barra'><i id='bar-ajedrez'></i></div><p class='mu' id='txt-ajedrez'></p></div>
+</div>
+<p class='mu'>Marca una o las dos y deja corriendo <b>python -m mundo_mental.aprender_auto --raiz .mente</b>. Si no marcas ninguna, aprende programacion.</p></section>
+<section><h2>Ultimos intentos</h2><div id='alista'></div><p class='mu'><a href='/intentos'>Ver todos con su codigo</a></p></section>
+<section><h2>Otras secciones por niveles</h2><div id='sec'></div></section>
+</div>
+<div class='panel' id='p-ajedrez' hidden>
+<section><h2>Tablero: mate en 1</h2>
+<div class='ajd'><div id='plist'></div>
+<div><div id='tab'></div>
+<p id='jug' class='mu'>Elige un problema.</p>
+<div class='fila'><button id='comp'>Comprobar mi jugada</button><button class='s' id='limp'>Limpiar</button><button class='s' id='tie'>Que lo resuelva Tierra</button></div>
+<p id='estado'></p></div></div></section>
+</div>
+<div class='panel' id='p-chat' hidden>
 <section><h2>Chat con Tierra</h2><div class='chat' id='chat'></div>
 <div class='fila'><input type='text' id='msg' maxlength='2000' placeholder='Escribe a Tierra'><button id='env'>Enviar</button></div>
-<p class='mu' id='aviso'></p></section>
-<section><h2>Secciones por niveles</h2><div id='sec'></div></section>
-<section style='grid-column:1/-1'><h2>Catalogo de entrenamientos</h2>
+<p class='mu' id='aviso'></p><p class='mu'>Para que Tierra conteste aqui hay que tener lanzado el responder del laboratorio.</p></section>
+</div>
+<div class='panel' id='p-catalogo' hidden>
+<section><h2>Catalogo de entrenamientos</h2>
 <div class='fila'><input type='text' id='q' class='g' placeholder='Buscar: horquilla, sudoku, recursion...'><button class='s' id='bus'>Buscar</button></div>
 <div id='cat'></div></section>
+</div>
 </main>
 <script>
-const $=i=>document.getElementById(i);let audio=null,vistos=-1,firmaA='';
+const $=i=>document.getElementById(i);let audio=null,vistos=-1,firmaA='',prob=[],act=null,desde=null,jug='';
+const PZ={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
 function h(t,x,c){const e=document.createElement(t);if(x!==undefined)e.textContent=x;if(c)e.className=c;return e}
 function pip(f,d){if(!$('son').checked)return;audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(audio.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+d);o.stop(audio.currentTime+d)}
 async function api(r,d){const x=await fetch('/api/'+r,d?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}:{});const j=await x.json();if(!x.ok)throw new Error(j.error||'Error');return j}
+function pestana(n){document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.p===n));document.querySelectorAll('.panel').forEach(p=>{p.hidden=p.id!=='p-'+n});if(n==='ajedrez')cargarProb()}
+document.querySelectorAll('.tab').forEach(t=>{t.onclick=()=>pestana(t.dataset.p)});
 async function mandar(id){try{const r=await api('asignar',{id});$('aviso').textContent='Enviado: '+r.enunciado;pip(660,.12);chat()}catch(e){$('aviso').textContent=e.message}}
 async function chat(){const j=await api('chat'),c=$('chat');c.replaceChildren();j.chat.forEach(m=>{const d=h('div',undefined,'t');d.append(h('div','Tu: '+m.usuario,'u'),h('div','Tierra: '+(m.tierra||'(esperando...)')));c.append(d)});c.scrollTop=c.scrollHeight;const n=j.chat.filter(m=>m.tierra).length;if(vistos>=0&&n>vistos)pip(880,.25);vistos=n}
-async function aprendizaje(){try{const j=await api('intentos'),a=j.avance;$('abar').style.width=Math.round(a.fraccion*100)+'%';$('atxt').textContent='Programacion: '+a.logrados+' de '+a.total+' temas superados (nivel actual '+a.nivel_actual+').';const f=j.intentos.length+':'+(j.intentos[0]?j.intentos[0].t:0);if(f===firmaA)return;firmaA=f;const l=$('alista');l.replaceChildren();if(!j.intentos.length){l.append(h('p','Tierra aun no ha intentado ningun reto. Lanza aprender_auto para empezar.','mu'));return}j.intentos.slice(0,6).forEach(x=>{const d=h('div',undefined,'fila');const e=x.ok===true?['HECHO','ok']:x.ok===false?['FALLO','no']:['SIN MODELO','mu'];d.append(h('span',e[0],e[1]),h('strong',x.tema),h('span','intento '+x.intento+' de '+x.maximo+' - '+x.motivo,'mu'));l.append(d)})}catch(e){$('atxt').textContent='No se pudo leer el progreso.'}}
-async function secciones(){const j=await api('estado'),s=$('sec');s.replaceChildren();j.secciones.forEach(x=>{const d=h('div',undefined,'fila');const g=h('div',undefined,'g');const l=h('label');const k=h('input');k.type='checkbox';k.checked=x.activa;k.onchange=()=>api('activar',{categoria:x.categoria,activa:k.checked}).then(()=>pip(520,.08));l.append(k,' '+x.categoria+' (nivel '+x.nivel_actual+', '+x.logrados+'/'+x.total+')');const b=h('div',undefined,'barra');const i=h('i');i.style.width=Math.round(x.fraccion*100)+'%';b.append(i);g.append(l,b);if(x.siguiente)g.append(h('div',x.siguiente,'mu'));d.append(g);if(x.siguiente){const m=h('button','Mandar','s');m.onclick=()=>mandar(x.siguiente);const ok=h('button','Hecho','s');ok.onclick=()=>api('marcar',{id:x.siguiente,ok:true}).then(()=>{pip(740,.15);secciones()});const no=h('button','Fallo','s');no.onclick=()=>api('marcar',{id:x.siguiente,ok:false}).then(secciones);d.append(m,ok,no)}s.append(d)})}
+async function aprendizaje(){try{const j=await api('intentos'),a=j.avance,z=j.ajedrez;$('bar-programacion').style.width=Math.round(a.fraccion*100)+'%';$('txt-programacion').textContent=a.logrados+' de '+a.total+' temas superados (nivel '+a.nivel_actual+')';$('bar-ajedrez').style.width=Math.round(z.fraccion*100)+'%';$('txt-ajedrez').textContent=z.logrados+' de '+z.total+' problemas resueltos';const f=j.intentos.length+':'+(j.intentos[0]?j.intentos[0].t:0);if(f===firmaA)return;firmaA=f;const l=$('alista');l.replaceChildren();if(!j.intentos.length){l.append(h('p','Tierra aun no ha intentado ningun reto. Lanza aprender_auto para empezar.','mu'));return}j.intentos.slice(0,8).forEach(x=>{const d=h('div',undefined,'fila');const e=x.ok===true?['HECHO','ok']:x.ok===false?['FALLO','no']:['SIN MODELO','mu'];d.append(h('span',e[0],e[1]),h('strong',x.tema),h('span','intento '+x.intento+' de '+x.maximo+' - '+x.motivo,'mu'));l.append(d)})}catch(e){}}
+async function secciones(){const j=await api('estado'),s=$('sec');s.replaceChildren();j.secciones.forEach(x=>{if(x.categoria==='programacion'||x.categoria==='ajedrez'){const k=$('act-'+x.categoria);if(k)k.checked=x.activa}const d=h('div',undefined,'fila');const g=h('div',undefined,'g');const l=h('label');const k=h('input');k.type='checkbox';k.checked=x.activa;k.onchange=()=>api('activar',{categoria:x.categoria,activa:k.checked}).then(()=>{pip(520,.08);secciones()});l.append(k,' '+x.categoria+' (nivel '+x.nivel_actual+', '+x.logrados+'/'+x.total+')');const b=h('div',undefined,'barra');const i=h('i');i.style.width=Math.round(x.fraccion*100)+'%';b.append(i);g.append(l,b);if(x.siguiente)g.append(h('div',x.siguiente,'mu'));d.append(g);if(x.siguiente){const m=h('button','Mandar','s');m.onclick=()=>mandar(x.siguiente);const ok=h('button','Hecho','s');ok.onclick=()=>api('marcar',{id:x.siguiente,ok:true}).then(()=>{pip(740,.15);secciones()});const no=h('button','Fallo','s');no.onclick=()=>api('marcar',{id:x.siguiente,ok:false}).then(secciones);d.append(m,ok,no)}s.append(d)})}
+['programacion','ajedrez'].forEach(c=>{$('act-'+c).onchange=e=>api('activar',{categoria:c,activa:e.target.checked}).then(()=>{pip(520,.08);secciones()}).catch(x=>{e.target.checked=!e.target.checked})});
+async function cargarProb(){const j=await api('ajedrez');prob=j.problemas;const l=$('plist');l.replaceChildren();prob.forEach(p=>{const m=p.hecho===true?'OK ':p.hecho===false?'X ':'';const b=h('button',m+p.nombre,'s'+(act&&act.id===p.id?' on':''));b.onclick=()=>abrir(p.id);l.append(b)});if(!act&&prob[0])abrir(prob[0].id)}
+function abrir(id){act=prob.find(p=>p.id===id);desde=null;jug='';$('jug').textContent='Elige la casilla de origen y la de destino.';$('estado').textContent='Juegan '+act.turno+'. Mate en 1.';tablero();document.querySelectorAll('#plist button').forEach(b=>b.classList.remove('on'));cargarProbMarca()}
+function cargarProbMarca(){const bs=document.querySelectorAll('#plist button');prob.forEach((p,i)=>{if(act&&p.id===act.id&&bs[i])bs[i].classList.add('on')})}
+function tablero(){const t=$('tab');t.replaceChildren();act.fen.split(' ')[0].split('/').forEach((f,r)=>{let c=0;const put=ch=>{const n='abcdefgh'[c]+(8-r);const neg=ch&&ch===ch.toLowerCase();const d=h('div',ch?PZ[ch.toUpperCase()]:'','sq '+((r+c)%2?'osc':'cla')+(ch?(neg?' neg':' bla'):'')+(desde===n?' sel':''));d.onclick=()=>pulsa(n);t.append(d);c++};for(const ch of f){if(ch>='1'&&ch<='8'){for(let i=0;i<+ch;i++)put('')}else put(ch)}})}
+function pulsa(n){if(!act)return;if(desde===n){desde=null}else if(!desde){desde=n}else{jug=desde+n;desde=null;$('jug').textContent='Tu jugada: '+jug}tablero()}
+$('limp').onclick=()=>{desde=null;jug='';$('jug').textContent='Elige la casilla de origen y la de destino.';if(act)tablero()};
+$('comp').onclick=async()=>{if(!act||!jug){$('estado').textContent='Primero elige origen y destino en el tablero.';return}try{const r=await api('ajedrez/comprobar',{id:act.id,jugada:jug});$('estado').textContent=r.ok?'Correcto, es mate en 1.':'Esa jugada no da mate en 1. Prueba otra.';$('estado').className=r.ok?'ok':'no';pip(r.ok?740:300,.2)}catch(e){$('estado').textContent=e.message}};
+$('tie').onclick=async()=>{if(!act)return;const b=$('tie');b.disabled=true;$('estado').className='mu';$('estado').textContent='Tierra esta pensando (puede tardar un poco)...';try{const r=await api('ajedrez/tierra',{id:act.id});$('estado').textContent='Tierra jugo: '+r.respuesta+(r.ok?' - correcto':' - incorrecto');$('estado').className=r.ok?'ok':'no';pip(r.ok?740:300,.2);cargarProb()}catch(e){$('estado').textContent=e.message;$('estado').className='no'}b.disabled=false};
 async function buscar(){const j=await api('catalogo?q='+encodeURIComponent($('q').value)),c=$('cat');c.replaceChildren(h('p','Resultados: '+j.total,'mu'));j.items.slice(0,60).forEach(e=>{const d=h('div',undefined,'fila');d.append(h('span',e.id,'g'));const b=h('button','Mandar','s');b.onclick=()=>mandar(e.id);d.append(b);c.append(d)})}
 $('env').onclick=async()=>{const t=$('msg').value.trim();if(!t)return;try{await api('chat',{texto:t});$('msg').value='';pip(600,.08);chat()}catch(e){$('aviso').textContent=e.message}};
 $('msg').onkeydown=e=>{if(e.key==='Enter')$('env').click()};$('bus').onclick=buscar;$('q').onkeydown=e=>{if(e.key==='Enter')buscar()};

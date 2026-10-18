@@ -1,9 +1,10 @@
-'''Aprendizaje automatico de programacion.
+'''Aprendizaje automatico de programacion y ajedrez.
 
-Tierra recibe un reto concreto, escribe codigo, el Verificador lo ejecuta contra pruebas assert y se marca
-hecho o fallo solo. Si falla, se le devuelve el error exacto y reintenta (3 intentos por defecto).
+Tierra recibe un reto concreto; se comprueba solo y se marca hecho o fallo. Si falla, se le dice por que y
+reintenta (3 intentos por defecto). Las secciones que se aprenden son las que marques en el laboratorio
+(programacion y/o ajedrez); si no marcas ninguna, programacion.
 Si el modelo no responde (red caida), NO se marca fallo: se reintenta mas tarde.
-Cada intento queda en <raiz>/control/intentos.jsonl para verlo en http://127.0.0.1:8765/intentos
+Cada intento queda en <raiz>/control/intentos.jsonl.
 
 Ejecutar:  python -m mundo_mental.aprender_auto --raiz .mente
 Parar: Ctrl+C o crear el archivo PARAR dentro de la raiz.
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .razonador import ConfigRazonador, RazonadorHTTP
+from .retos_ajedrez import PROBLEMAS, es_solucion, instruccion_ajedrez
 from .retos_programacion import RETOS
 from .ruta_estudio import RutaEstudio, rutas
 from .verificador import Verificador
@@ -27,6 +29,7 @@ NL = chr(10)
 FENCE = chr(96) * 3
 INTENTOS = 3
 LENGUAJES_BLOQUE = ('python', 'py', 'python3')
+CATEGORIAS = ('programacion', 'ajedrez')
 
 
 def tema_de(id_: str) -> str:
@@ -87,15 +90,29 @@ class Autoaprendiz:
         self.intentos = max(1, int(intentos))
         self.vistos: set[str] = set()
 
-    def pendientes(self) -> list[str]:
-        hechos = self.ruta._leer()['hechos']
+    def categorias(self) -> list[str]:
+        activas = [c for c in self.ruta._leer()['activas'] if c in CATEGORIAS]
+        return activas or ['programacion']
+
+    def ids(self, categoria: str) -> list[str]:
+        if categoria == 'ajedrez':
+            return list(PROBLEMAS)
         niveles = rutas()['programacion']
-        ids = [i for n in sorted(niveles) for i in niveles[n] if tema_de(i) in RETOS]
-        nuevos = [i for i in ids if i not in hechos]
-        fallos = [i for i in ids if hechos.get(i) is False and i not in self.vistos]
-        return nuevos + fallos
+        return [i for n in sorted(niveles) for i in niveles[n] if tema_de(i) in RETOS]
+
+    def pendientes(self, categoria: str, hechos: dict[str, bool]) -> list[str]:
+        ids = self.ids(categoria)
+        return ([i for i in ids if i not in hechos] +
+                [i for i in ids if hechos.get(i) is False and i not in self.vistos])
+
+    def _sin_modelo(self, base: dict[str, Any], n: int) -> None:
+        motivo = getattr(self.razonador, 'ultimo_error', '') or 'sin_respuesta'
+        self.registro.anotar({**base, 'intento': n, 'ok': None, 'motivo': 'modelo_' + motivo,
+                              'detalle': 'El modelo no respondio; no cuenta como fallo.', 'codigo': ''})
 
     def resolver(self, id_: str) -> bool | None:
+        if id_.startswith('ajedrez.'):
+            return self._resolver_ajedrez(id_)
         tema = tema_de(id_)
         nombre, texto, pruebas = RETOS[tema]
         base = {'id': id_, 'tema': tema.replace('_', ' '), 'reto': nombre, 'maximo': self.intentos}
@@ -103,9 +120,7 @@ class Autoaprendiz:
         for n in range(1, self.intentos + 1):
             crudo = str(self.razonador.responder(_instruccion(texto) + aviso)).strip()
             if not crudo:
-                motivo = getattr(self.razonador, 'ultimo_error', '') or 'sin_respuesta'
-                self.registro.anotar({**base, 'intento': n, 'ok': None, 'motivo': 'modelo_' + motivo,
-                                      'detalle': 'El modelo no respondio; no cuenta como fallo.', 'codigo': ''})
+                self._sin_modelo(base, n)
                 return None
             codigo = extraer_codigo(crudo)
             r = self.verificador.verificar(codigo, pruebas)
@@ -120,17 +135,43 @@ class Autoaprendiz:
         self.ruta.marcar(id_, False)
         return False
 
+    def _resolver_ajedrez(self, id_: str) -> bool | None:
+        nombre = PROBLEMAS[id_]['nombre']
+        base = {'id': id_, 'tema': 'mate en 1: ' + nombre, 'reto': tema_de(id_), 'maximo': self.intentos}
+        aviso = ''
+        for n in range(1, self.intentos + 1):
+            crudo = str(self.razonador.responder(instruccion_ajedrez(id_) + aviso)).strip()
+            if not crudo:
+                self._sin_modelo(base, n)
+                return None
+            ok = es_solucion(id_, crudo)
+            self.registro.anotar({**base, 'intento': n, 'ok': ok, 'motivo': 'ok' if ok else 'jugada_incorrecta',
+                                  'detalle': '' if ok else 'La jugada no da mate en 1.', 'codigo': crudo[:200]})
+            if ok:
+                self.ruta.marcar(id_, True)
+                return True
+            aviso = NL + NL + f'Tu jugada anterior ({crudo[:40]}) no da mate en 1. Piensa otra y responde solo con la jugada.'
+        self.ruta.marcar(id_, False)
+        return False
+
     def paso(self) -> tuple[str, bool | None] | None:
-        pendientes = self.pendientes()
-        if not pendientes:
+        hechos = self.ruta._leer()['hechos']
+        candidatos = []
+        for cat in self.categorias():
+            ids = self.ids(cat)
+            pendientes = self.pendientes(cat, hechos)
+            if pendientes:
+                logrados = sum(1 for i in ids if hechos.get(i) is True)
+                candidatos.append((logrados / max(1, len(ids)), cat, pendientes[0]))
+        if not candidatos:
             return None
-        id_ = pendientes[0]
+        id_ = min(candidatos)[2]
         self.vistos.add(id_)
         return id_, self.resolver(id_)
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description='Tierra aprende programacion sola')
+    p = argparse.ArgumentParser(description='Tierra aprende sola')
     p.add_argument('--raiz', default='.mente')
     p.add_argument('--pausa', type=float, default=2.0)
     p.add_argument('--intentos', type=int, default=INTENTOS)
@@ -142,12 +183,12 @@ def main() -> None:
     config = replace(config, tiempo_max=240.0, max_tokens=700)
     auto = Autoaprendiz(RazonadorHTTP(config, max_llamadas=10 ** 9), a.raiz, intentos=a.intentos)
     raiz = Path(a.raiz)
-    print('Tierra aprende sola. Ver en http://127.0.0.1:8765/intentos. Ctrl+C o archivo PARAR para detener.')
+    print('Tierra aprende sola. Elige que aprender en http://127.0.0.1:8765/ (pestana Aprender).')
     try:
         while not (raiz / 'PARAR').exists():
             r = auto.paso()
             if r is None:
-                print('Nada pendiente en programacion. Espero 30 s...')
+                print('Nada pendiente en las secciones elegidas. Espero 30 s...')
                 time.sleep(30)
             elif r[1] is None:
                 print(f'{r[0]}: el modelo no respondio. Reintento en 20 s...')
