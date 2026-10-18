@@ -6,10 +6,11 @@ Uso:
   python visor_vivo.py --raiz .mente        (abre http://127.0.0.1:8765)
 
 Si visor_mundo_mental.py y visor_pagina.py estan junto a este archivo, se sirve el visor completo (7 pestanas mas
-"En vivo"). Si no, se sirve el visor basico.
+"En vivo"). Si ademas esta visor_pestanas.py, se anaden Conversar, Ensenar y Proyectos. Si no, se sirve el visor basico.
 
 Reglas: solo 127.0.0.1, clave obligatoria, bloqueo tras 5 fallos, cookie de sesion, comprobacion de Host/Origin,
-la pagina nunca asigna HTML con datos (todo con textContent) y el visor solo escribe PARAR y su propio registro.
+la pagina nunca asigna HTML con datos (todo con textContent) y el visor solo escribe PARAR, su propio registro y el
+buzon de mensajes para Tierra.
 """
 from __future__ import annotations
 
@@ -22,9 +23,15 @@ from typing import Any
 from visor_vivo_completo import PAGINA_LOGIN, cargar_visor_completo
 from visor_vivo_pagina import PAGINA
 
+try:
+    from visor_pestanas import RUTAS_POST, Extras, agregar_pestanas
+except ImportError:
+    RUTAS_POST, Extras, agregar_pestanas = (), None, None
+
 PUERTO = 8765
 MAX_FALLOS, BLOQUEO_S, SESION_S = 5, 900, 8 * 3600
 COLA_BYTES = 262144
+LIMITE_CUERPO, LIMITE_ENSENAR = 4096, 20000
 SCRYPT = dict(n=2 ** 14, r=8, p=1, dklen=32)
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'")
@@ -201,7 +208,7 @@ class DatosCompletos:
             return self.cache
 
 
-def hacer_manejador(raiz: Path, sesiones: Sesiones, tierra: Tierra, puerto: int, completo=None):
+def hacer_manejador(raiz: Path, sesiones: Sesiones, tierra: Tierra, puerto: int, completo=None, extras=None):
     hosts = {f"127.0.0.1:{puerto}", f"localhost:{puerto}"}
     datos_completos = DatosCompletos(completo[0], raiz, tierra) if completo else None
 
@@ -260,6 +267,10 @@ def hacer_manejador(raiz: Path, sesiones: Sesiones, tierra: Tierra, puerto: int,
                 if not sesiones.valida(self._token()):
                     return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sin_sesion"})
                 return self._enviar(200, datos_completos.json())
+            if ruta == "/api/conversacion" and extras is not None:
+                if not sesiones.valida(self._token()):
+                    return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sin_sesion"})
+                return self._json(*extras.manejar("GET", ruta, b""))
             if ruta == "/api/estado":
                 if not sesiones.valida(self._token()):
                     return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sin_sesion"})
@@ -269,14 +280,15 @@ def hacer_manejador(raiz: Path, sesiones: Sesiones, tierra: Tierra, puerto: int,
         def do_POST(self):
             if not (self._host_ok() and self._origen_ok()):
                 return
+            ruta = self.path.split("?")[0]
+            limite = LIMITE_ENSENAR if ruta.startswith("/api/ensenar") or ruta == "/api/buzon" else LIMITE_CUERPO
             try:
                 largo = int(self.headers.get("Content-Length") or 0)
-                cuerpo = json.loads(self.rfile.read(min(largo, 4096)) or b"{}")
+                cuerpo = json.loads(self.rfile.read(min(largo, limite)) or b"{}")
                 if not isinstance(cuerpo, dict):
                     raise ValueError
             except ValueError:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": "json"})
-            ruta = self.path.split("?")[0]
             if ruta == "/api/entrar":
                 token, motivo = sesiones.entrar(str(cuerpo.get("clave", ""))[:200])
                 if token is None:
@@ -286,6 +298,8 @@ def hacer_manejador(raiz: Path, sesiones: Sesiones, tierra: Tierra, puerto: int,
                     "Set-Cookie": f"sesion={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESION_S}"})
             if not sesiones.valida(self._token()):
                 return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sin_sesion"})
+            if extras is not None and ruta in RUTAS_POST:
+                return self._json(*extras.manejar("POST", ruta, json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")))
             acciones = {"/api/tierra/lanzar": lambda: tierra.lanzar(bool(cuerpo.get("sin_modelo"))),
                         "/api/tierra/parar": tierra.parar, "/api/tierra/forzar": tierra.forzar}
             if ruta == "/api/salir":
@@ -305,9 +319,15 @@ def crear_servidor(raiz, ruta_clave, puerto=PUERTO, comando=None, cwd=".", reloj
     raiz = Path(raiz)
     if completo == "auto":
         completo = cargar_visor_completo()
+    extras = None
+    if completo is not None and agregar_pestanas is not None:
+        pagina = agregar_pestanas(completo[1])
+        if pagina is not None:
+            completo, extras = (completo[0], pagina), Extras(raiz)
     sesiones, tierra = Sesiones(Path(ruta_clave), reloj), Tierra(raiz, comando, cwd)
-    srv = ThreadingHTTPServer(("127.0.0.1", puerto), hacer_manejador(raiz, sesiones, tierra, puerto, completo))
+    srv = ThreadingHTTPServer(("127.0.0.1", puerto), hacer_manejador(raiz, sesiones, tierra, puerto, completo, extras))
     srv.sesiones, srv.tierra, srv.completo = sesiones, tierra, completo is not None
+    srv.pestanas_extra = extras is not None
     return srv
 
 
@@ -329,6 +349,8 @@ def main(argv=None) -> int:
         print("Falta la clave. Ejecuta primero: python visor_vivo.py --crear-clave"); return 1
     srv = crear_servidor(a.raiz, a.clave_archivo, a.puerto)
     modo = "visor completo, con las 7 pestanas" if srv.completo else "visor basico: faltan visor_mundo_mental.py y visor_pagina.py"
+    if srv.pestanas_extra:
+        modo += " + Conversar, Ensenar y Proyectos"
     print(f"Visor vivo en http://127.0.0.1:{a.puerto}  [{modo}]  (Ctrl+C para cerrar)")
     try:
         srv.serve_forever()
