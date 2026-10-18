@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Visor vivo de Mundo Mental (PR 1: ver y lanzar/parar Tierra).
+"""Visor vivo de Mundo Mental: entrada con clave, Aspectos en vivo, lanzar/parar Tierra.
 
 Uso:
   python visor_vivo.py --crear-clave        (guarda la huella scrypt de la clave en .visor_secretos/, fuera de git)
   python visor_vivo.py --raiz .mente        (abre http://127.0.0.1:8765)
+
+Si visor_mundo_mental.py y visor_pagina.py estan junto a este archivo, se sirve el visor completo (7 pestanas mas
+"En vivo"). Si no, se sirve el visor basico.
 
 Reglas: solo 127.0.0.1, clave obligatoria, bloqueo tras 5 fallos, cookie de sesion, comprobacion de Host/Origin,
 la pagina nunca asigna HTML con datos (todo con textContent) y el visor solo escribe PARAR y su propio registro.
@@ -16,12 +19,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from visor_vivo_completo import PAGINA_LOGIN, cargar_visor_completo
 from visor_vivo_pagina import PAGINA
 
 PUERTO = 8765
 MAX_FALLOS, BLOQUEO_S, SESION_S = 5, 900, 8 * 3600
 COLA_BYTES = 262144
 SCRYPT = dict(n=2 ** 14, r=8, p=1, dklen=32)
+CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+       "connect-src 'self'; base-uri 'none'; form-action 'none'")
 
 
 def huella(clave: str, sal: bytes) -> str:
@@ -178,8 +184,26 @@ def foto(raiz: Path, tierra: Tierra, n_actividad: int = 80) -> dict[str, Any]:
             "aspectos": aspectos, "actividad": actividad[-n_actividad:], "ciclos": ciclos}
 
 
-def hacer_manejador(raiz: Path, sesiones: Sesiones, tierra: Tierra, puerto: int):
+class DatosCompletos:
+    """Datos del visor de 7 pestanas mas la foto en vivo; se recalculan como mucho una vez por segundo."""
+
+    def __init__(self, construir, raiz: Path, tierra: Tierra):
+        self.construir, self.raiz, self.tierra = construir, Path(raiz), tierra
+        self.cache, self.hora, self.cerrojo = b"", 0.0, threading.Lock()
+
+    def json(self) -> bytes:
+        with self.cerrojo:
+            if not self.cache or time.monotonic() - self.hora > 1.0:
+                datos = self.construir(self.raiz)
+                datos["vivo"] = foto(self.raiz, self.tierra)
+                self.cache = json.dumps(datos, ensure_ascii=False).encode("utf-8")
+                self.hora = time.monotonic()
+            return self.cache
+
+
+def hacer_manejador(raiz: Path, sesiones: Sesiones, tierra: Tierra, puerto: int, completo=None):
     hosts = {f"127.0.0.1:{puerto}", f"localhost:{puerto}"}
+    datos_completos = DatosCompletos(completo[0], raiz, tierra) if completo else None
 
     class Manejador(BaseHTTPRequestHandler):
         server_version = "VisorVivo"
@@ -226,9 +250,16 @@ def hacer_manejador(raiz: Path, sesiones: Sesiones, tierra: Tierra, puerto: int)
                 return
             ruta = self.path.split("?")[0]
             if ruta == "/":
-                return self._enviar(200, PAGINA.encode("utf-8"), "text/html; charset=utf-8",
-                                    {"Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; "
-                                     "style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"})
+                if completo is None:
+                    pagina = PAGINA
+                else:
+                    pagina = completo[1] if sesiones.valida(self._token()) else PAGINA_LOGIN
+                return self._enviar(200, pagina.encode("utf-8"), "text/html; charset=utf-8",
+                                    {"Content-Security-Policy": CSP})
+            if ruta == "/datos.json" and datos_completos is not None:
+                if not sesiones.valida(self._token()):
+                    return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sin_sesion"})
+                return self._enviar(200, datos_completos.json())
             if ruta == "/api/estado":
                 if not sesiones.valida(self._token()):
                     return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sin_sesion"})
@@ -270,11 +301,13 @@ def hacer_manejador(raiz: Path, sesiones: Sesiones, tierra: Tierra, puerto: int)
     return Manejador
 
 
-def crear_servidor(raiz, ruta_clave, puerto=PUERTO, comando=None, cwd=".", reloj=time.monotonic):
+def crear_servidor(raiz, ruta_clave, puerto=PUERTO, comando=None, cwd=".", reloj=time.monotonic, completo="auto"):
     raiz = Path(raiz)
+    if completo == "auto":
+        completo = cargar_visor_completo()
     sesiones, tierra = Sesiones(Path(ruta_clave), reloj), Tierra(raiz, comando, cwd)
-    srv = ThreadingHTTPServer(("127.0.0.1", puerto), hacer_manejador(raiz, sesiones, tierra, puerto))
-    srv.sesiones, srv.tierra = sesiones, tierra
+    srv = ThreadingHTTPServer(("127.0.0.1", puerto), hacer_manejador(raiz, sesiones, tierra, puerto, completo))
+    srv.sesiones, srv.tierra, srv.completo = sesiones, tierra, completo is not None
     return srv
 
 
@@ -295,7 +328,8 @@ def main(argv=None) -> int:
     if not Path(a.clave_archivo).exists():
         print("Falta la clave. Ejecuta primero: python visor_vivo.py --crear-clave"); return 1
     srv = crear_servidor(a.raiz, a.clave_archivo, a.puerto)
-    print(f"Visor vivo en http://127.0.0.1:{a.puerto}  (Ctrl+C para cerrar)")
+    modo = "visor completo, con las 7 pestanas" if srv.completo else "visor basico: faltan visor_mundo_mental.py y visor_pagina.py"
+    print(f"Visor vivo en http://127.0.0.1:{a.puerto}  [{modo}]  (Ctrl+C para cerrar)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
