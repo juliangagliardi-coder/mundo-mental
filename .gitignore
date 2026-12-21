@@ -1,0 +1,30 @@
+# Bytecode y artefactos de build
+__pycache__/
+*.egg-info/
+
+# Modelos grandes (GGUF) y estado local de ejecución
+modelos/
+.mente/
+
+# Respaldos y temporales
+*.bak
+.tmp_*
+
+# Cachés de herramientas
+.pytest_cache/
+
+# Entrenamiento: copia de trabajo del gimnasio
+entrenamiento/.trabajo/
+entrenamiento/ultimo_entrenamiento.log
+entrenamiento/.trabajo.codigo/
+entrenamiento/.mente_*/
+entrenamiento/.trabajo_*/
+entrenamiento/.trabajo_*.codigo/
+entrenamiento/largo/
+entrenamiento/intensivo_*.log
+entrenamiento/intensivo_*.err
+
+# Datos minados de los entrenamientos (se regeneran con minar_datos.py)
+entrenamiento/datos/
+timelapse.html
+genealogia.html

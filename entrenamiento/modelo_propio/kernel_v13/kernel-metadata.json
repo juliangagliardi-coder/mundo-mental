@@ -1,0 +1,13 @@
+{
+ "id": "<usuario-kaggle>/mundo-mental-cerebro-v13",
+ "title": "mundo-mental-cerebro-v13",
+ "code_file": "cerebro_kaggle.py",
+ "language": "python",
+ "kernel_type": "script",
+ "is_private": true,
+ "enable_gpu": true,
+ "enable_internet": false,
+ "dataset_sources": [
+  "<usuario-kaggle>/mundo-mental-autojuego-v13"
+ ]
+}

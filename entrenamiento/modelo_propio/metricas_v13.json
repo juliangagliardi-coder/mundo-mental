@@ -1,0 +1,65 @@
+{
+ "pares": 2042,
+ "ganan": 880,
+ "sin_preentreno": {
+  "todas": {
+   "funciones": 607,
+   "con_ganadora": 479,
+   "top1": 0.881,
+   "top1_fijo": 0.651,
+   "top1_azar": 0.627,
+   "top4": 0.985,
+   "top4_fijo": 0.987,
+   "intentos_medios": 1.22,
+   "intentos_medios_fijo": 1.5,
+   "auc_valor": 0.761,
+   "precision": 0.74,
+   "recall": 0.782,
+   "precision_si_>0.9": 0.885,
+   "n_>0.9": 113
+  },
+  "jugadas_nunca_vistas": {
+   "pares": 95,
+   "ganan": 34,
+   "acierto": 0.8
+  },
+  "epocas": [
+   12,
+   23,
+   26,
+   25,
+   26
+  ]
+ },
+ "con_preentreno": {
+  "todas": {
+   "funciones": 607,
+   "con_ganadora": 479,
+   "top1": 0.877,
+   "top1_fijo": 0.651,
+   "top1_azar": 0.627,
+   "top4": 0.985,
+   "top4_fijo": 0.987,
+   "intentos_medios": 1.22,
+   "intentos_medios_fijo": 1.5,
+   "auc_valor": 0.777,
+   "precision": 0.747,
+   "recall": 0.786,
+   "precision_si_>0.9": 0.883,
+   "n_>0.9": 444
+  },
+  "jugadas_nunca_vistas": {
+   "pares": 95,
+   "ganan": 34,
+   "acierto": 0.853
+  },
+  "epocas": [
+   13,
+   11,
+   17,
+   20,
+   20
+  ]
+ },
+ "final_usa_preentreno": false
+}

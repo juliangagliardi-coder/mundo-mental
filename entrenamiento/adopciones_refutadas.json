@@ -1,0 +1,37 @@
+[
+  {
+    "funcion": "es_simetrica_multilingue",
+    "expresion": "(xs.strip()) == (xs.strip())[::-1]",
+    "huella": "e14dd3512919bd4353067e575da8bc52bc6ced3f9ff91f537497e6b7f25cece2",
+    "contraejemplo": "('aa a',)",
+    "motivo": "strip elimina espacios de los extremos; el original elimina todos los espacios."
+  },
+  {
+    "funcion": "es_palindromo_entero#fragmento",
+    "expresion": "' '.join(xs)",
+    "huella": "99ef9c81907f69c81eea65081f4c99f230588d4f8d867271f76a4a1d33eb2019",
+    "contraejemplo": "(11,)",
+    "motivo": "El separador introduce espacios entre los dígitos del texto original."
+  },
+  {
+    "funcion": "espejo_conjunta#fragmento",
+    "expresion": "xs.lower()",
+    "huella": "2694d8793061eb985e6b0bc074f67ae69b8d989a872e1282e9f9627b16389ae1",
+    "contraejemplo": "('A', 'a')",
+    "motivo": "Convertir solo el primer texto a minúsculas altera la comparación del palíndromo."
+  },
+  {
+    "funcion": "comprimir_espacios",
+    "expresion": "' '.join(xs.split(' ')) if False else __import__('re').sub(r'(?<=\\S) +', ' ', xs)",
+    "huella": "4a1aada6a750d7bea6a4e29a81756a78a2e72d3ad85c988787add43d7e86554d",
+    "contraejemplo": "('\\n  ',)",
+    "motivo": "Revalidación con el juez de v1.0: el atacante encontró una entrada con resultado distinto."
+  },
+  {
+    "funcion": "maximo_palindromo_central",
+    "expresion": "def f(xs):\n    i = len(xs) // 2 - 1\n    j = i + 1\n    while i >= 0 and j < len(xs) and xs[i] == xs[j]:\n        i -= 1\n        j += 1\n    return j - i - 1",
+    "huella": "1889d584f877b77c099de8ab9875e359f6d8991898ad760e53ecac142d5114a7",
+    "contraejemplo": "('zee',)",
+    "motivo": "Revalidación con el juez de v1.0: el atacante encontró una entrada con resultado distinto."
+  }
+]

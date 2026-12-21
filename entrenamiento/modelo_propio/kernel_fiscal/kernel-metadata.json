@@ -1,0 +1,13 @@
+{
+ "id": "<usuario-kaggle>/mundo-mental-fiscal",
+ "title": "mundo-mental-fiscal",
+ "code_file": "fiscal_kaggle.py",
+ "language": "python",
+ "kernel_type": "script",
+ "is_private": true,
+ "enable_gpu": true,
+ "enable_internet": false,
+ "dataset_sources": [
+  "<usuario-kaggle>/mundo-mental-pares-fiscal"
+ ]
+}

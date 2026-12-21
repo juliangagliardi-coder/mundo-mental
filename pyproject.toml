@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mundo-mental"
+version = "0.7.0"
+description = "Optimiza funciones puras de Python con un LLM local y solo adopta los cambios verificados (equivalencia, rendimiento y tests)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = ["numpy>=1.24"]
+authors = [{name = "Julian Gagliardi"}]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.optional-dependencies]
+llm = ["llama-cpp-python"]
+dev = ["pytest>=8", "pyflakes>=3"]
+
+[project.scripts]
+mundo-mental = "mundo_mental.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["lento: usa subprocesos o servidores (omitir con -m \"not lento\")"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["mundo_mental*"]
+
+[tool.setuptools.package-data]
+mundo_mental = ["visor/web/*"]
