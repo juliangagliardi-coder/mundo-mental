@@ -28,24 +28,54 @@ from arqueologia import MODULOS_PROHIBIDOS, NOMBRES_PROHIBIDOS  # noqa: E402
 SALIDA = AQUI / "datos" / "librerias.jsonl"
 
 
+def adopcion_confirmada(medidas):
+    """Valida también la evidencia guardada cuando se reanuda una exploración."""
+    from mundo_mental.adopcion import CriterioAdopcion
+
+    criterio = CriterioAdopcion()
+    return (len(medidas) >= 3
+            and all(m.get("estado") == "equivalente" and m.get("casos_atacados", 0) > 0 for m in medidas)
+            and sum(bool(m.get("adoptar")) and m.get("bootstrap_inferior") is not None
+                    and m["bootstrap_inferior"] >= criterio.mejora_minima for m in medidas[:3]) >= 2)
+
+
 def proponer(archivo, modulo, nombre, codigo):
     from mundo_mental import reglas
     from entrenamiento import mecanismos_reales, minar_mecanismos
 
     import comportamiento as C
 
-    candidatas = [(n, c) for n, c in reglas.candidatos(codigo) if n != "normalizar" and "respaldo" not in n][:4]
+    candidatas = [(n, c) for n, c in reglas.candidatos(codigo) if n != "normalizar" and "respaldo" not in n]
     try:
-        C._MODULOS[archivo] = vars(importlib.import_module(modulo))
+        espacio = C._MODULOS[archivo] = vars(importlib.import_module(modulo))
         candidatas += [(f"atajo:{e}", c) for e, c in C.atajo_por_tamano(archivo, nombre, codigo)[:2]]
         regex = C.regex_a_translate(archivo, nombre, codigo)
         if regex:
             candidatas.append(("regex_a_translate", regex))
-        candidatas += mecanismos_reales.candidatas(archivo, nombre, codigo)
+        with mecanismos_reales.contexto_modulo(archivo, espacio):
+            candidatas += mecanismos_reales.candidatas(archivo, nombre, codigo)
         candidatas += minar_mecanismos.candidatas(archivo, nombre, codigo)
-        return [(r, C.usar_importados(archivo, c)) for r, c in candidatas]
+        distintas = {}
+        for regla, candidata in candidatas:
+            distintas.setdefault(C.usar_importados(archivo, candidata), regla)
+        return [(regla, candidata) for candidata, regla in distintas.items()]
     except Exception:  # noqa: BLE001
         return candidatas
+
+
+def _es_generadora(nodo: ast.FunctionDef) -> bool:
+    """Distingue un generador directo de un auxiliar interno consumido por el def."""
+    if not any(isinstance(n, (ast.Yield, ast.YieldFrom)) for n in ast.walk(nodo)):
+        return False
+    import inspect
+    import types
+
+    try:
+        compilado = compile(ast.Module(body=[nodo], type_ignores=[]), "<stdlib>", "exec", dont_inherit=True)
+    except SyntaxError:
+        return True
+    return any(isinstance(c, types.CodeType) and c.co_name == nodo.name and bool(c.co_flags & inspect.CO_GENERATOR)
+               for c in compilado.co_consts)
 
 
 def funciones(maximo: int, modulos: frozenset[str] | None = None):
@@ -65,8 +95,8 @@ def funciones(maximo: int, modulos: frozenset[str] | None = None):
             if not isinstance(nodo, ast.FunctionDef) or nodo.name.startswith("__"):
                 continue
             nombres = {n.id for n in ast.walk(nodo) if isinstance(n, ast.Name)}
-            if nombres & NOMBRES_PROHIBIDOS or any(isinstance(n, (ast.Yield, ast.YieldFrom, ast.Global, ast.Nonlocal,
-                                                                  ast.Import, ast.ImportFrom)) for n in ast.walk(nodo)):
+            if (nombres & NOMBRES_PROHIBIDOS or _es_generadora(nodo)
+                    or any(isinstance(n, (ast.Global, ast.Nonlocal, ast.Import, ast.ImportFrom)) for n in ast.walk(nodo))):
                 continue
             yield archivo, modulo, nodo.name, ast.get_source_segment(texto, nodo), texto
             maximo -= 1
@@ -75,6 +105,7 @@ def funciones(maximo: int, modulos: frozenset[str] | None = None):
 
 
 def main(argv=None) -> int:
+    from mundo_mental.adopcion import decidir
     from mundo_mental.efectos import EfectoExterno, impedir_efectos
     from mundo_mental.evaluador import EvaluadorAislado
 
@@ -89,7 +120,7 @@ def main(argv=None) -> int:
     hechos = set()
     if salida.is_file():
         hechos = {(d["modulo"], d["funcion"]) for d in map(json.loads, salida.read_text(encoding="utf-8").splitlines())
-                  if d.get("validada_por_mayoria")}
+                  if d.get("validada_por_mayoria") and (not d.get("adoptada") or adopcion_confirmada(d.get("medidas", [])))}
     jaula = salida.parent / "jaula"
     jaula.mkdir(parents=True, exist_ok=True)
     os.chdir(jaula)
@@ -113,10 +144,11 @@ def main(argv=None) -> int:
             efecto = str(error)
             candidatas = []
         resultado = {"modulo": modulo, "funcion": nombre, "candidatas": len(candidatas), "adoptada": None,
-                     "validada_por_mayoria": True}
+                     "validada_por_mayoria": True, "intentos": []}
         if efecto is not None:
             resultado["efecto_bloqueado"] = efecto
         for regla, cand in candidatas:
+            medidas = {}
             try:
                 casos = [CasoPrueba(entrada=pickle.loads(b), descripcion=ENTRADA_REAL)
                          for b in reales.get(f"{modulo}::{nombre}", [])]
@@ -126,17 +158,29 @@ def main(argv=None) -> int:
                                                 comprobar_no_hasheables=True, impedir_efectos=True)
                     if informe.estado == "efecto_externo":
                         resultado["efecto_bloqueado"] = informe.error
+                    decision = decidir(informe)
+                    medidas.setdefault(candidata, []).append({
+                        "estado": informe.estado, "casos_atacados": informe.casos_atacados,
+                        "mejora": informe.mejora, "victorias": decision.victorias, "rondas": decision.rondas,
+                        "bootstrap_inferior": decision.ahorro_inferior, "adoptar": decision.adoptar,
+                        "tiempos_original": informe.tiempos_original, "tiempos_candidato": informe.tiempos_candidato,
+                        "tiempos_original_tipico": informe.tiempos_original_tipico,
+                        "tiempos_candidato_tipico": informe.tiempos_candidato_tipico,
+                    })
                     return informe
 
                 mejora, cand, curva = confirmar_con_despacho(texto, codigo, cand, nombre, archivo, casos, evaluar,
                                                              biblioteca=True)
-            except Exception:  # noqa: BLE001
+            except Exception as error:  # noqa: BLE001
+                resultado["intentos"].append(dict(regla=regla, evaluaciones=medidas,
+                                                   error=f"{type(error).__name__}: {error}"))
                 continue
-            if mejora is not None:
+            resultado["intentos"].append(dict(regla=regla, evaluaciones=medidas, mejora=mejora))
+            if mejora is not None and adopcion_confirmada(medidas[cand]):
                 if curva is not None:
                     regla += " (despacho)"
                     resultado["curva_tamano"] = curva
-                resultado.update(adoptada=regla, mejora=round(mejora, 3), candidato=cand)
+                resultado.update(adoptada=regla, mejora=round(mejora, 3), candidato=cand, medidas=medidas[cand])
                 mejoras += 1
                 print(f"MEJORA {modulo}.{nombre} [{regla}] {mejora:+.0%}", flush=True)
                 break

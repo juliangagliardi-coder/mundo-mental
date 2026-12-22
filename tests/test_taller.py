@@ -45,7 +45,9 @@ class TestEscalonVerificado(unittest.TestCase):
         self.assertTrue(any(p.get("origen") == "regla" for p in res.pasos), res.pasos)
         obrero = next(p["usuario"] for p in modelo.peticiones if "Plan:" in p["usuario"])
         self.assertIn("VERIFIED CORRECT", obrero)
-        self.assertRegex(obrero, r"dict\.fromkeys|_out_vistos|_g_v\d")  # de una regla (escrita o del sistema), no del original
+        # De una regla (escrita, neurona `_m_v<k>` o regla general `_g_v<k>`), no del original. Las candidatas ganan la medición
+        # con ahorros casi idénticos (0,93-0,95): quién queda primero depende del ruido, así que valen todas.
+        self.assertRegex(obrero, r"dict\.fromkeys|_out_vistos|_g_v\d|_m_v\d")
 
 
 class TestMinilenguaje(unittest.TestCase):

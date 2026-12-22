@@ -99,6 +99,8 @@ def funciones(semilla: int, cuantas: int) -> list:
     """(archivo, nombre, fuente de la función) de los gimnasios, muestra fija."""
     todas = []
     for g in sorted(AQUI.glob("gimnasio*")):
+        if "vivo" in g.name:  # el gimnasio vivo crece solo: la muestra de mutantes debe ser la misma de siempre
+            continue
         archivo = g / "ejercicios.py"
         if not archivo.is_file():
             continue

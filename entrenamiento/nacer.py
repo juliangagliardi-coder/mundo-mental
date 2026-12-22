@@ -159,6 +159,30 @@ def fuentes(mente: Path, funciones: dict, fabrica: Path) -> list:
     return list(por_id.values())
 
 
+def refutacion_en_sitios(molecula) -> str | None:
+    """Juzga la molécula recién encontrada en TODOS los sitios de los gimnasios donde se aplica (batería, estrés y atacante,
+    sin medir tiempos). Si en uno solo cambia el resultado, no nace: una neurona aprendida debe ser correcta donde encaja
+    (`revalidar_reglas.py` retiraba después las que nacían mal; así ya no nacen). Devuelve el motivo o None."""
+    import revalidar_reglas
+    from condiciones import ejercicios
+
+    import copy
+
+    for archivo, nombre, codigo in ejercicios():
+        # Como la aplica el sistema (`reglas.candidatos`): sobre la función ya normalizada.
+        fn = copy.deepcopy(revalidar_reglas._normalizada(codigo))
+        try:
+            if not molecula.aplicar(fn):
+                continue
+        except Exception:  # noqa: BLE001 - una regla que no sabe tratar un caso no se aplica
+            continue
+        ast.fix_missing_locations(fn)
+        r = revalidar_reglas._juzgar(archivo, nombre, codigo, ast.unparse(fn))
+        if r["estado"] in revalidar_reglas.CONDENAN:
+            return f"{r['estado']} en `{nombre}` con {r.get('contraejemplo') or r.get('error')}"
+    return None
+
+
 def guardar_nacimiento(reglas: dict, regla: str, doc: str, commit: bool) -> None:
     """Escribe el módulo y el diario y, con `commit`, guarda esa neurona en git (una por commit: si el tiempo corta
     la pasada, no queda nada a medias)."""
@@ -255,6 +279,14 @@ def main(argv=None) -> int:
             if exito:
                 break
         if exito:
+            motivo_rechazo = refutacion_en_sitios(m)
+            if motivo_rechazo:
+                # Acelera donde se probó pero cambia el resultado en otro sitio: muere antes de nacer y no vuelve a intentarse.
+                print(f"RECHAZADA al nacer aprendida_{m.ident}: {motivo_rechazo}", flush=True)
+                MUERTAS.write_text(json.dumps(sorted(muertas() | {f"aprendida_{m.ident}"}), indent=1), encoding="utf-8")
+                difuntas.add(f"aprendida_{m.ident}")
+                hechas.add(m.ident)
+                continue
             nombre, r = exito
             regla = f"aprendida_{m.ident}"
             doc = (f"Nació el {datetime.now():%Y-%m-%d} de una {procedencia} en `{sorted(origenes)[0]}`; "

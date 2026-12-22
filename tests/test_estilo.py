@@ -16,10 +16,11 @@ except ImportError:  # dependencia de desarrollo opcional
 class TestEstilo(unittest.TestCase):
     def test_pyflakes_no_encuentra_nada(self):
         salida = subprocess.run(
-            # El gimnasio sintético es código generado y lento a propósito (imports comunes para todos los ejercicios).
+            # Los gimnasios sintético, humano y vivo son código generado y lento a propósito (imports comunes para todos los
+            # ejercicios).
             [sys.executable, "-m", "pyflakes", "mundo_mental", "tests"]
             + [str(p.relative_to(RAIZ)) for p in (RAIZ / "entrenamiento").rglob("*.py")
-               if not {"gimnasio_sintetico", "gimnasio_humano"} & set(p.parts) and not any(x.startswith(".") for x in p.parts)],
+               if not {"gimnasio_sintetico", "gimnasio_humano", "gimnasio_vivo", "gimnasio_vivo_ciego"} & set(p.parts) and not any(x.startswith(".") for x in p.parts)],
             cwd=RAIZ, capture_output=True, text=True, timeout=120,
         )
         self.assertEqual(salida.returncode, 0, salida.stdout + salida.stderr)

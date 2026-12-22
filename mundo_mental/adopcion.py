@@ -136,6 +136,11 @@ def decidir(
 # media de todos (el error de esa media es 4 veces menor que el de una sola medición). Los umbrales no cambian.
 RUIDO_AHORRO = 0.03
 RUIDO_TIPICO = 0.12
+# Lo típico, además, se mueve con la carga del equipo: `shlex.quote` (candidata 1,9-2,05 veces más lenta con lo típico,
+# límite 2) se adoptó en unas corridas y se rechazó en otras con 15 procesos cada vez. Una candidata que no queda
+# claramente por debajo del límite no es una mejora estable: el veredicto estable exige quedar MARGEN_TIPICO por
+# debajo (dos veces el ruido medido). Es más estricto, nunca más laxo.
+MARGEN_TIPICO = 0.3
 MAX_PROCESOS = 15
 _T99 = {2: 6.965, 3: 4.541, 4: 3.747, 5: 3.365, 6: 3.143, 7: 2.998, 8: 2.896, 9: 2.821, 10: 2.764, 11: 2.718, 12: 2.681,
         13: 2.650, 14: 2.624}
@@ -166,7 +171,7 @@ def _estado_agrupado(informes: list, criterio: CriterioAdopcion, reduce: bool) -
     if all(t is not None for t in tipicos):
         grande = sorted(d for d in (i.mejora_dirigida for i in informes) if d is not None)
         gran_ganancia = bool(grande) and grande[len(grande) // 2] >= 0.8
-        tolerancia = TOLERANCIA_TIPICA_SI_GRAN_GANANCIA if gran_ganancia else TOLERANCIA_TIPICA
+        tolerancia = (TOLERANCIA_TIPICA_SI_GRAN_GANANCIA if gran_ganancia else TOLERANCIA_TIPICA) - MARGEN_TIPICO
         t_inferior, t_superior = _intervalo(tipicos, RUIDO_TIPICO)
         tipico_ok, tipico_no = t_inferior >= -tolerancia, t_superior < -tolerancia
         tipico_media_ok = sum(tipicos) / len(tipicos) >= -tolerancia

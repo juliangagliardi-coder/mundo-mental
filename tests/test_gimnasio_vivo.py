@@ -44,5 +44,14 @@ class TestGimnasioVivo(unittest.TestCase):
         self.assertIn("NO MEJORA", gv.veredicto([{**base, "ciego_propias": 4}, {**base, "ciego_propias": 2}]))
 
 
+    def test_veredicto_en_igualdad_manda_sobre_tasas_de_conjuntos_distintos(self):
+        base = {"ciego_n": 36, "ciego_combinado": 27, "ciego_propias": 5}
+        crecido = {"ciego_n": 59, "ciego_combinado": 42, "ciego_propias": 13}  # tasa 36 % -> parece mejora
+        igual = {"ciego_n": 36, "ciego_combinado": 27, "ciego_propias": 6, "etiqueta": "mismos 36"}
+        self.assertIn("SIN CAMBIO CLARO", gv.veredicto([base, crecido, igual]))
+        self.assertIn("MEJORA", gv.veredicto([base, crecido, {**igual, "ciego_propias": 9}]))
+        self.assertIn("NO MEJORA", gv.veredicto([base, crecido, {**igual, "ciego_propias": 3}]))
+
+
 if __name__ == "__main__":
     unittest.main()

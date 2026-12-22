@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import copy
 import itertools
 import json
 import re
@@ -96,11 +97,39 @@ def ya_nacidas() -> dict:
     return salida
 
 
+def refutacion_en_sitios(regla) -> str | None:
+    """Juzga la regla en TODOS los sitios de los gimnasios donde encaja (batería, estrés y atacante, sin medir tiempos):
+    si en uno solo cambia el resultado, no nace. Devuelve el motivo o None."""
+    import revalidar_reglas
+
+    necesarias = palabras_necesarias(regla)
+    for archivo, nombre, codigo in ejercicios():
+        if not all(p in codigo for p in necesarias):
+            continue
+        # Como la aplica el sistema (`reglas.candidatos`): sobre la función ya normalizada.
+        fn = copy.deepcopy(revalidar_reglas._normalizada(codigo))
+        try:
+            if not regla.aplicar(fn):
+                continue
+        except Exception:  # noqa: BLE001
+            continue
+        ast.fix_missing_locations(fn)
+        r = revalidar_reglas._juzgar(archivo, nombre, codigo, ast.unparse(fn))
+        if r["estado"] in revalidar_reglas.CONDENAN:
+            return f"{r['estado']} en `{nombre}` con {r.get('contraejemplo') or r.get('error')}"
+    return None
+
+
 def nacer(ganadoras: list) -> None:
     reglas = ya_nacidas()
     for g, madres, funcion, eureka in ganadoras:
         nombre = f"general_{g.ident[1:]}"
         if nombre in reglas:
+            continue
+        motivo_rechazo = refutacion_en_sitios(g)
+        if motivo_rechazo:
+            print(f"RECHAZADA al nacer {nombre}: {motivo_rechazo}", flush=True)
+            MUERTAS.write_text(json.dumps(sorted(muertas() | {nombre}), indent=1), encoding="utf-8")
             continue
         reglas[nombre] = {"antes": g.antes, "despues": g.despues,
                           "doc": f"Nació el {datetime.now():%Y-%m-%d} de fundir `{madres[0]}` y `{madres[1]}`; "

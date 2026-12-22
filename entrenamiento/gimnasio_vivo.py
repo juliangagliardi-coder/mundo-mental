@@ -205,22 +205,39 @@ def _neuronas() -> int:
     return len(re.findall(r"^def aprendida_", ruta.read_text(encoding="utf-8"), re.M)) if ruta.is_file() else 0
 
 
-def medir(solo_ciego: bool = False, maximo: int = 60) -> Dict[str, Any]:
-    """Resuelve (con el criterio real) los ejercicios vivos y añade una línea a la curva."""
+def ciegos_iniciales(n: int = 36) -> List[str]:
+    """Los primeros `n` ejercicios ciegos que se fabricaron (la base de la primera medida): permiten comparar en igualdad."""
+    return [e["nombre"] for e in leer_fuente() if e["ciego"]][:n]
+
+
+def medir(solo_ciego: bool = False, maximo: int = 60, nombres: Optional[List[str]] = None,
+          etiqueta: str = "") -> Dict[str, Any]:
+    """Resuelve (con el criterio real) los ejercicios vivos y añade una línea a la curva.
+
+    Con `nombres` mide solo esos ejercicios del conjunto ciego (comparación en igualdad entre medidas); la línea lleva la
+    `etiqueta` y los nombres resueltos, para auditar."""
     medidos: Dict[str, Dict[str, Any]] = {"ciego": {"n": 0, "propias": 0, "combinado": 0},
                                           "vivo": {"n": 0, "propias": 0, "combinado": 0}}
+    resueltos: List[str] = []
     for nombre_grupo, destino in (("ciego", CIEGO), ("vivo", VIVO)):
         if solo_ciego and nombre_grupo == "vivo":
             continue
         funciones = _funciones(destino / "ejercicios.py")
-        for nombre in sorted(funciones)[:maximo]:
+        elegidos = sorted(funciones)[:maximo] if nombres is None or nombre_grupo != "ciego" else \
+            [n for n in nombres if n in funciones]
+        for nombre in elegidos:
             r = _resuelve(destino / "ejercicios.py", nombre, funciones[nombre])
             m = medidos[nombre_grupo]
             m["n"] += 1
             m["propias"] += r["propias"]
             m["combinado"] += r["escritas"]
+            if nombre_grupo == "ciego" and r["propias"]:
+                resueltos.append(nombre)
     linea = {"fecha": time.strftime("%Y-%m-%d %H:%M"), "neuronas": _neuronas(),
              "fuente": len(leer_fuente()), **{f"{g}_{k}": v for g, m in medidos.items() for k, v in m.items()}}
+    if etiqueta:
+        linea["etiqueta"] = etiqueta
+        linea["ciego_resueltos_propias"] = resueltos
     CURVA.parent.mkdir(parents=True, exist_ok=True)
     with CURVA.open("a", encoding="utf-8") as f:
         f.write(json.dumps(linea, ensure_ascii=False) + "\n")
@@ -235,8 +252,23 @@ def leer_curva() -> List[Dict[str, Any]]:
 
 
 def veredicto(curva: List[Dict[str, Any]]) -> str:
-    """Honesto: compara la primera y la última medida del CIEGO por reglas propias, y la anterior con la última."""
-    con_ciego = [c for c in curva if c.get("ciego_n")]
+    """Honesto: compara la primera y la última medida del CIEGO por reglas propias, y la anterior con la última.
+
+    Si hay una medida «en igualdad» (los mismos ejercicios ciegos que la primera medida), manda ella: el conjunto ciego
+    crece con ejercicios nuevos y comparar tasas de conjuntos distintos engaña. Menos de 3 ejercicios de diferencia se
+    considera ruido."""
+    iguales = [c for c in curva if c.get("etiqueta") and c.get("ciego_n")]
+    base = next((c for c in curva if c.get("ciego_n") and not c.get("etiqueta")), None)
+    if iguales and base and iguales[-1]["ciego_n"] == base["ciego_n"]:
+        u, n = iguales[-1], base["ciego_n"]
+        d = u["ciego_propias"] - base["ciego_propias"]
+        resumen = f"en los mismos {n} ejercicios ciegos, de {base['ciego_propias']} a {u['ciego_propias']} resueltos con reglas propias"
+        if d >= 3:
+            return f"MEJORA: {resumen}."
+        if d <= -2:
+            return f"NO MEJORA: {resumen}."
+        return f"SIN CAMBIO CLARO: {resumen} ({d:+d}, dentro del ruido)."
+    con_ciego = [c for c in curva if c.get("ciego_n") and not c.get("etiqueta")]
     if len(con_ciego) < 2:
         return "Todavía no hay dos mediciones del conjunto ciego: no se puede decir si mejora."
     tasa = [c["ciego_propias"] / c["ciego_n"] for c in con_ciego]
@@ -278,12 +310,17 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     m = sub.add_parser("medir")
     m.add_argument("--solo-ciego", action="store_true")
     m.add_argument("--max-ejercicios", type=int, default=60)
+    m.add_argument("--iniciales", type=int, default=0, help="solo los N primeros ciegos que se fabricaron (igualdad con la 1.ª medida)")
     sub.add_parser("informe")
     args = parser.parse_args(list(argv) if argv is not None else None)
     if args.orden == "fabricar":
         print(json.dumps(fabricar(args.max, args.semilla), ensure_ascii=False))
     elif args.orden == "medir":
-        print(json.dumps(medir(args.solo_ciego, args.max_ejercicios), ensure_ascii=False))
+        if args.iniciales:
+            print(json.dumps(medir(True, args.max_ejercicios, ciegos_iniciales(args.iniciales),
+                                   f"mismos {args.iniciales} ciegos que la 1.ª medida"), ensure_ascii=False))
+        else:
+            print(json.dumps(medir(args.solo_ciego, args.max_ejercicios), ensure_ascii=False))
     else:
         print(informe())
     return 0

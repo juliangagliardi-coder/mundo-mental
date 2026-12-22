@@ -170,9 +170,16 @@ class TestAtajoPorTamano(unittest.TestCase):
             ruta.write_text(modulo, encoding="utf-8")
             textos = dict(comportamiento.atajo_por_tamano(ruta, "total", "def total(s: str):\n    return sum(ancho(c) for c in s)\n"))
             self.assertIn("ancho(xs)", textos)
-            self.assertIn("if len(s) == 1:\n        return ancho(s)", textos["ancho(xs)"])
+            self.assertIn("if type(s) is str and len(s) == 1:\n        return ancho(s)", textos["ancho(xs)"])
             enteros = dict(comportamiento.atajo_por_tamano(ruta, "decimal", "def decimal(n):\n    return format(n, 'd')\n"))
-            self.assertIn("if n.bit_length() < 1000:\n        return str(n)", enteros["str(xs)"])
+            self.assertIn("if type(n) is int and n.bit_length() < 1000:\n        return str(n)", enteros["str(xs)"])
+            espacio_texto, espacio_int = {}, {}
+            exec(modulo + textos["ancho(xs)"], espacio_texto)
+            exec(modulo + enteros["str(xs)"], espacio_int)
+            texto = type("Texto", (str,), {"__iter__": lambda self: iter("中")})("a")
+            numero = type("Entero", (int,), {"__str__": lambda self: "otro"})(7)
+            self.assertEqual(espacio_texto["total"](texto), 2)
+            self.assertEqual(espacio_int["decimal"](numero), "7")
 
 
 class TestVocabularioGeneral(unittest.TestCase):

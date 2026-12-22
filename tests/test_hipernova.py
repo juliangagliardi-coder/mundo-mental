@@ -12,7 +12,7 @@ from entrenamiento import adopciones, comportamiento, despacho, deriva, medir_to
 from mundo_mental import reglas
 from mundo_mental.adopcion import decidir, limite_inferior_bootstrap
 from mundo_mental.atacante import atacar
-from mundo_mental.evaluador import InformeEvaluacion, _compara, _llamar, _trabajo_evaluacion
+from mundo_mental.evaluador import InformeEvaluacion, _compara, _llamar, _medir_ronda, _trabajo_evaluacion
 from mundo_mental.sondeo import Sondeo, sondear
 from mundo_mental.tipos import CasoPrueba
 
@@ -82,6 +82,24 @@ class TestDespacho(unittest.TestCase):
 
 
 class TestAtacante(unittest.TestCase):
+    def test_ataca_subclases_con_semantica_propia(self):
+        # Solo en contrato abierto (biblioteca): con anotaciones el contrato son los tipos simples.
+        original = "def f(n: int):\n    return str(int(n))"
+        candidata = "def f(n: int):\n    return str(n)"
+        informe = _trabajo_evaluacion(original, candidata, "f", [], None, None, 1, 1.0, 1, True, comprobar_no_hasheables=True)
+        self.assertEqual(informe.estado, "divergente")
+        self.assertIn("Atacante dirigido", informe.error)
+
+        original = "def f(s: str):\n    return sum(2 if c == '中' else 1 for c in s)"
+        candidata = ("def f(s: str):\n    if s.isascii() and s.isprintable():\n        return len(s)\n"
+                     "    return sum(2 if c == '中' else 1 for c in s)")
+        informe = _trabajo_evaluacion(original, candidata, "f", [], None, None, 1, 1.0, 1, True, comprobar_no_hasheables=True)
+        self.assertEqual(informe.estado, "divergente")
+        self.assertIn("Atacante dirigido", informe.error)
+        candidata = candidata.replace("if s.isascii()", "if type(s) is str and s.isascii()")
+        informe = _trabajo_evaluacion(original, candidata, "f", [], None, None, 1, 1.0, 1, True, comprobar_no_hasheables=True)
+        self.assertTrue(informe.equivalente, informe.resumen())
+
     def test_muta_una_entrada_real_y_encuentra_la_divergencia(self):
         def original(x):
             return x
@@ -128,6 +146,25 @@ class TestAtacante(unittest.TestCase):
 
 
 class TestBootstrap(unittest.TestCase):
+    def test_ronda_intercalada_conserva_poblacion_y_repeticiones(self):
+        original, candidata = object(), object()
+        tipicas, dirigidas = [(1,), (2,)], [(3,)]
+        llamadas = []
+
+        def medir(fn, entradas, repeticiones, copiar):
+            llamadas.append((fn, entradas, repeticiones, copiar))
+            return len(entradas) * repeticiones
+
+        with patch("mundo_mental.evaluador._medir", side_effect=medir):
+            totales, tiempos = _medir_ronda(original, candidata, tipicas, dirigidas, 5, True, 0)
+        self.assertEqual(totales, [15, 15])
+        self.assertEqual(tiempos, [10, 10])
+        for fn in (original, candidata):
+            for entradas in (tipicas, dirigidas):
+                self.assertEqual(sum(n for f, e, n, c in llamadas if f is fn and e is entradas and c), 5)
+        self.assertEqual([f for f, e, _, _ in llamadas if e is tipicas],
+                         [original, candidata, candidata, original, original, candidata])
+
     def test_cinco_victorias_con_ruido_ya_no_bastan(self):
         informe = InformeEvaluacion("equivalente", tiempos_original=[1.] * 7,
                                     tiempos_candidato=[.5] * 5 + [1.2] * 2)
@@ -220,3 +257,13 @@ class TestMedirTodo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_subclases_no_se_atacan_con_anotaciones():
+    """`texto[::-1]` en vez de un bucle sobre `texto` se adopta: una subclase absurda de str no es parte del contrato."""
+    original = "def f(texto: str):\n    r = ''\n    for c in texto:\n        r = c + r\n    return r"
+    candidata = "def f(texto: str):\n    return texto[::-1]"
+    informe = _trabajo_evaluacion(original, candidata, "f", [], None, None, 1, 1.0, 1, True)
+    assert informe.equivalente, informe.resumen()
+    informe = _trabajo_evaluacion(original, candidata, "f", [], None, None, 1, 1.0, 1, True, comprobar_no_hasheables=True)
+    assert informe.estado == "divergente"

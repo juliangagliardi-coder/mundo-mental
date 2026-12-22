@@ -26,7 +26,7 @@ LISTA_A_LISTA = [
     "sorted({X})", "list(reversed({X}))", "{X}[::-1]", "sorted(set({X}))", "list(dict.fromkeys({X}))",
     "[v for v in {X} if v > 0]", "list(filter(lambda v: v > 0, {X}))", "[v * 2 for v in {X}]",
     "list(map(lambda v: v * 2, {X}))", "sorted({X}, reverse=True)", "sorted({X})[::-1]", "list({X})",
-    "[v for i, v in enumerate({X}) if v not in {X}[:i]]", "[v for v in {X} if {X}.count(v) == 1]",
+    "[v for i, v in enumerate({X}) if v not in {X}[:i]]", "[v for v in {X} if {X}.count(v) == 1]", "[v for v in {X} if {X}.count(v) > 1]",
     "{X}[1:]", "{X}[:-1]", "sorted({X})[:3]", "__import__('heapq').nsmallest(3, {X})",
     "[v for v in sorted(set({X}))]", "list(set({X}))",
 ]
@@ -74,14 +74,29 @@ VECINOS = ([f"sum({c} for a, b in zip({{X}}, {{X}}[1:]))" for c in COMPARACIONES
            + [f"[b for a, b in zip({{X}}, {{X}}[1:]) if {c}]" for c in COMPARACIONES_VECINOS]
            + [f"next((i + 1 for i, (a, b) in enumerate(zip({{X}}, {{X}}[1:])) if {c}), -1)" for c in COMPARACIONES_VECINOS])
 # Una característica por elemento (palabras sobre todo) para combinar con max/min/sorted(key=), filtros y diccionarios.
-CARACTERISTICAS = ["len(w)", "len(set(w))", "w[::-1]", "w.lower()", "w == w[::-1]", "w[:1]", "w[-1:]",
+CARACTERISTICAS = ["len(w)", "len(set(w))", "w[::-1]", "w.lower()", "w == w[::-1]", "w.lower() == w.lower()[::-1]", "w[:1]", "w[-1:]",
                    "sum(c > 1 for c in __import__('collections').Counter(w).values())", "len(w) != len(set(w))"]
 POR_ELEMENTO = ([f"{{{{w: {F} for w in {{X}}}}}}" for F in CARACTERISTICAS]
                 + [f"max({{X}}, key=lambda w: {F}) if {{X}} else ''" for F in CARACTERISTICAS]
                 + [f"min({{X}}, key=lambda w: {F}) if {{X}} else ''" for F in CARACTERISTICAS]
                 + [f"sorted({{X}}, key=lambda w: {F})" for F in CARACTERISTICAS]
-                + [f"[w for w in {{X}} if {F}]" for F in CARACTERISTICAS if "==" in F or "!=" in F])
-INDICES = ["{{v: i for i, v in enumerate({X})}}", "{{v: i for i, v in reversed(list(enumerate({X})))}}",
+                + [f"[w for w in {{X}} if {F}]" for F in CARACTERISTICAS if "==" in F or "!=" in F]
+                + [f"sorted({{{{w for w in {{X}} if {F}}}}})" for F in CARACTERISTICAS if "==" in F or "!=" in F]
+                + [f"list(dict.fromkeys(w for w in {{X}} if {F}))" for F in CARACTERISTICAS if "==" in F or "!=" in F])
+# Agregar una medida numérica de cada elemento: acumulados, total y rango (máximo menos mínimo).
+MEDIDAS = ["len(w)", "len(w) + 1", "len(set(w))"]
+AGREGADOS_POR_ELEMENTO = ([f"list(__import__('itertools').accumulate({M} for w in {{X}}))" for M in MEDIDAS]
+                          + [f"sum({M} for w in {{X}})" for M in MEDIDAS]
+                          + [f"max({M} for w in {{X}}) - min({M} for w in {{X}}) if {{X}} else 0" for M in MEDIDAS]
+                          + [f"max(({M} for w in {{X}}), default=0) - min(({M} for w in {{X}}), default=0)" for M in MEDIDAS])
+# Agrupar las palabras por una medida elegida entre las más (o menos) frecuentes: {medida: [palabras con esa medida]}.
+ELECCIONES_FRECUENTES = ["min(c, key=lambda n: (-c[n], n))", "max(c, key=lambda n: (c[n], n))",
+                         "min(c, key=lambda n: (c[n], n))", "max(c, key=lambda n: (c[n], -n))"]
+AGRUPAR_POR_MEDIDA_FRECUENTE = [
+    f"(lambda c: (lambda m: {{{{m: [w for w in {{X}} if {M} == m]}}}})({E}))(__import__('collections').Counter({M} for w in {{X}})) if {{X}} else {{{{}}}}"
+    for M in ("len(w)", "len(set(w))") for E in ELECCIONES_FRECUENTES]
+INDICES = ["{X}.index(max({X}, key={X}.count)) if {X} else -1", "{X}.index(min({X}, key={X}.count)) if {X} else -1",
+           "{{v: i for i, v in enumerate({X})}}", "{{v: i for i, v in reversed(list(enumerate({X})))}}",
            "len({X}) - 1 - {X}[::-1].index(max({X})) if {X} else -1", "{X}.index(max({X})) if {X} else -1",
            "len({X}) - 1 - {X}[::-1].index(min({X})) if {X} else -1", "{X}.index(min({X})) if {X} else -1",
            "(lambda c: min(c, key=lambda w: (c[w], w)) if c else '')(__import__('collections').Counter({X}))",
@@ -159,7 +174,7 @@ def _agrupaciones_de_palabras() -> list:
 
 NUEVAS = _ventanas_unidas() + _rangos() + _agrupaciones_de_palabras()
 
-SUELTAS = VECINOS + PARTICIONES + VENTANAS + NUEVAS + MODULOS + POR_ELEMENTO + [i.replace("{{", "{").replace("}}", "}") if False else i for i in INDICES] + TRAMOS + ["min(set(range(len({X}) + 1)) - set({X}))", "max(map(len, {X}), default=0)", "len(max({X}, key=len, default=''))",
+SUELTAS = AGREGADOS_POR_ELEMENTO + AGRUPAR_POR_MEDIDA_FRECUENTE + VECINOS + PARTICIONES + VENTANAS + NUEVAS + MODULOS + POR_ELEMENTO + [i.replace("{{", "{").replace("}}", "}") if False else i for i in INDICES] + TRAMOS + ["min(set(range(len({X}) + 1)) - set({X}))", "max(map(len, {X}), default=0)", "len(max({X}, key=len, default=''))",
            "max({X}, key=len) if {X} else ''", "' '.join({X})", "''.join({X})", "sorted({X}, key=len)",
            "[w for w in {X} if len(w) > 3]", "sum(map(len, {X}))", "[w.upper() for w in {X}]", "[len(w) for w in {X}]",
            "sorted({X}, key=lambda w: (len(w), w))", "[w[::-1] for w in {X}]", "[w for w in {X} if w == w[::-1]]"]
@@ -193,10 +208,13 @@ TEXTO_A_TEXTO = [
 ]
 # Palabras y caracteres: piezas típicas del código real sobre un texto.
 TEXTO_PALABRAS = [
+    "list(__import__('itertools').accumulate(map(ord, {X})))", "list(__import__('itertools').accumulate(ord(c) for c in {X}))",
+    "sum(map(ord, {X}))",
     "(lambda c: next((i for i, v in enumerate({X}) if c[v] == 1), -1))(__import__('collections').Counter({X}))",
     "(lambda c: next((v for v in {X} if c[v] == 1), ''))(__import__('collections').Counter({X}))",
     "min({X}[i:] + {X}[:i] for i in range(len({X}))) if {X} else ''",
     "__import__('re').sub(r'(?<=\\S) +', ' ', {X})",
+    "__import__('re').sub(r'(?<=[^ ]) +', ' ', {X})",
     "{X}.split()", "len({X}.split())", "' '.join(reversed({X}.split()))", "' '.join({X}.split()[::-1])",
     "' '.join(sorted({X}.split()))", "max({X}.split(), key=len) if {X}.split() else ''", "{X}.title()",
     "{X}.swapcase()", "{X}.capitalize()", "' '.join(w[::-1] for w in {X}.split())", "' '.join(w.capitalize() for w in {X}.split())",

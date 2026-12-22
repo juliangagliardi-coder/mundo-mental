@@ -1,2 +1,5 @@
 {"fecha": "2026-12-21 18:21", "neuronas": 432, "fuente": 162, "ciego_n": 36, "ciego_propias": 5, "ciego_combinado": 27, "vivo_n": 40, "vivo_propias": 6, "vivo_combinado": 25}
 {"fecha": "2026-12-21 19:21", "neuronas": 435, "fuente": 202, "ciego_n": 40, "ciego_propias": 5, "ciego_combinado": 28, "vivo_n": 0, "vivo_propias": 0, "vivo_combinado": 0}
+{"fecha": "2026-12-21 21:24", "neuronas": 437, "fuente": 242, "ciego_n": 40, "ciego_propias": 6, "ciego_combinado": 27, "vivo_n": 0, "vivo_propias": 0, "vivo_combinado": 0}
+{"fecha": "2026-12-22 00:37", "neuronas": 446, "fuente": 242, "ciego_n": 59, "ciego_propias": 13, "ciego_combinado": 42, "vivo_n": 0, "vivo_propias": 0, "vivo_combinado": 0}
+{"fecha": "2026-12-22 00:41", "neuronas": 446, "fuente": 242, "ciego_n": 36, "ciego_propias": 6, "ciego_combinado": 27, "vivo_n": 0, "vivo_propias": 0, "vivo_combinado": 0, "etiqueta": "mismos 36 ciegos que la 1.ª medida", "ciego_resueltos_propias": ["ordenar_digitos_ascendente_v6b4af1", "indice_frecuencia_mitad_v74aaf7", "simetria_de_parentesis_v620956", "primera_moda_posicion_vc124ee", "recomponer_lineas_continuadas_v1bcb17", "union_ordenada_distinta_v5d19fe"]}

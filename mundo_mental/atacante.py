@@ -9,6 +9,76 @@ from collections import deque
 from mundo_mental.sondeo import encaja, respeta_anotaciones
 
 
+class _EnteroConFormato(int):
+    def __str__(self):
+        return "entero personalizado"
+
+    __repr__ = __str__
+
+
+class _TextoConIteracion(str):
+    def __iter__(self):
+        return iter("中" * (str.__len__(self) + 1))
+
+
+class _TextoConMetodos(str):
+    def strip(self, chars=None):
+        return "otro"
+
+    def encode(self, encoding="utf-8", errors="strict"):
+        return b"otro"
+
+    def isascii(self):
+        return True
+
+    isalnum = isprintable = isascii
+
+
+class _ListaConIteracion(list):
+    def __iter__(self):
+        return reversed(self)
+
+
+def atacar_subclases(fn_o, fn_c, casos, sondeo, comparar, llamar, *, intentos=16):
+    """Comprueba subclases válidas con métodos observables, fuera del benchmark.
+
+    Estas pruebas son adicionales al presupuesto habitual de mutaciones. Un
+    atajo sobre un tipo integrado no puede saltarse la semántica de sus derivados.
+    """
+    clases = {int: (_EnteroConFormato,), str: (_TextoConIteracion, _TextoConMetodos),
+              list: (_ListaConIteracion,)}
+    vistos = set()
+    hechos = 0
+    for caso in casos:
+        if caso.es_estres:
+            continue
+        args = caso.entrada
+        for i, valor in enumerate(args):
+            if type(valor) in (str, list) and not valor:
+                continue
+            for clase in clases.get(type(valor), ()):
+                if hechos >= intentos:
+                    return None, hechos
+                clave = i, clase
+                if clave in vistos:
+                    continue
+                nueva = tuple(args[:i]) + (clase(valor),) + tuple(args[i + 1:])
+                if not respeta_anotaciones(nueva, sondeo.declaradas):
+                    continue
+                if caso.descripcion != "entrada real" and sondeo.asignaciones and not encaja(nueva, sondeo.asignaciones):
+                    continue
+                hechos += 1
+                try:
+                    if llamar(fn_o, nueva)[0] != "ok":
+                        continue
+                except Exception:
+                    continue
+                vistos.add(clave)
+                if comparar(fn_o, fn_c, nueva) is not None:
+                    return nueva, hechos
+    return None, hechos
+
+
 def mutaciones(valor, rng, profundidad=0):
     """Perturbaciones pequeñas de valores reales, manteniendo su tipo cuando es posible."""
     tipo = type(valor)

@@ -577,6 +577,15 @@ def _con_palabras_y_texto() -> list:
         exprs += [f"{{w: {V} for w in dict.fromkeys(xs) if {F}}}" for V in VALORES_PAL]
     for V in VALORES_PAL:
         exprs += [f"{{w: {V} for w in dict.fromkeys(xs)}}", f"[{V} for w in xs]", f"sum({V} for w in xs)"]
+    cuenta = "__import__('collections').Counter(xs)"
+    for F in FILTROS_PAL:  # cuántas palabras cumplen y cuántas no, con las claves en orden de aparición
+        exprs += [f"dict(__import__('collections').Counter({F} for w in xs))"]
+    # Posición (desde 1; 0 si no está) de una palabra en la clasificación por frecuencia, con empates por orden alfabético.
+    for orden in ("(-c[w], w)", "(c[w], w)", "(-c[w], -len(w), w)"):
+        exprs.append(f"(lambda c: sorted(c, key=lambda w: {orden}).index(k) + 1 if k in c else 0)({cuenta})")
+        # Con la salida anticipada del código real: si la palabra no está (se sabe con un solo recorrido, sin contar nada) la
+        # respuesta es 0. Sin esto, con entradas típicas (la palabra casi nunca está) contar todo es más lento que el original.
+        exprs.append(f"0 if k not in xs else (lambda c: sorted(c, key=lambda w: {orden}).index(k) + 1)({cuenta})")
     return exprs + [f"({e}) if k else {vacio}" for e in exprs for vacio in ("{}", "[]", "0")]
 
 
@@ -630,6 +639,69 @@ def tabla_tres(tipo: str):
                 (["a", "b", "c", "c"], 2, 3), (["a"], 0, 1), (["a"], 1, 0)] + [
         ([rng.choice(voc) for _ in range(rng.randint(0, 9))], rng.randint(-1, 3), rng.randint(-1, 5)) for _ in range(36)]
     return entradas, _agrupar(_frecuentes_por_ventana(), entradas, ("xs", "k", "m"))
+
+
+def tabla_enteros_y_texto():
+    """(lista de enteros, texto): acumulados (suma, producto, máximo...) escritos con un separador."""
+    rng = random.Random(19)
+    entradas = [([], ","), ([5], "-"), ([2, 3], ", "), ([1, 0, 2], ""), ([-1, 2, -3], "|")] + [
+        ([rng.randint(-3, 5) for _ in range(rng.randint(0, 7))], rng.choice([",", " ", "", "-", "; ", "->"])) for _ in range(35)]
+    acumula = "__import__('itertools').accumulate"
+    operaciones = ["", ", __import__('operator').mul", ", max", ", min"]
+    exprs = []
+    for op in operaciones:
+        for sep in ("k",):
+            exprs += [f"{sep}.join(map(str, {acumula}(xs{op})))", f"{sep}.join(str(v) for v in {acumula}(xs{op}))",
+                      f"{sep}.join([str(v) for v in {acumula}(xs{op})])"]
+    exprs += ["k.join(map(str, xs))", "k.join(str(v) for v in xs)", "k.join(str(v) for v in sorted(xs))",
+              "k.join(map(str, sorted(set(xs))))", "k.join(map(str, reversed(xs)))"]
+    return entradas, _agrupar(exprs, entradas, ("xs", "k"))
+
+
+def tabla_rango_de_enteros():
+    """(lista de enteros `xs`, inicio `k`, fin `m`): suma o elementos de un tramo de la lista (ordenada o no), con índices recortados."""
+    rng = random.Random(23)
+    entradas = [([], 0, 0), ([4], 0, 0), ([4], 1, 2), ([3, 1, 2], 0, 1), ([3, 1, 2], 1, 5), ([3, 1, 2], -2, 1), ([3, 1, 2], 2, 1),
+                ([3, 1, 2], 0, -1), ([3, 1, 2], -3, -1)] + [
+        ([rng.randint(-5, 9) for _ in range(rng.randint(0, 7))], rng.randint(-3, 8), rng.randint(-3, 8)) for _ in range(36)]
+    exprs = []
+    for base in ("xs", "sorted(xs)", "sorted(xs, reverse=True)"):
+        for lo in ("max(k, 0)", "k"):
+            for hi in ("max(m + 1, 0)", "m + 1", "(m + 1 if m >= 0 else 0)"):
+                tramo = f"{base}[{lo}:{hi}]"
+                exprs += [f"sum({tramo})", f"len({tramo})", f"max({tramo}, default=0)", f"min({tramo}, default=0)", tramo]
+    return entradas, _agrupar(exprs, entradas, ("xs", "k", "m"))
+
+
+def tabla_entero():
+    """Un entero `xs`: divisibilidad y propiedades de sus cifras (suma, cuántas, invertido, capicúa, bits)."""
+    rng = random.Random(31)
+    entradas = [(n,) for n in (0, 1, -1, 9, -9, 18, 10, 11, 121, -121, 123, 1000, 99, 81, 7, 45)] + [
+        (rng.randint(-500, 500),) for _ in range(30)]
+    cifras = "str(abs(xs))"
+    exprs = [f"xs % {m} == 0" for m in range(2, 13)] + [f"abs(xs) % {m} == 0" for m in range(2, 13)]
+    exprs += [f"sum(map(int, {cifras}))", f"len({cifras})", f"int({cifras}[::-1])", f"{cifras} == {cifras}[::-1]",
+              "str(xs) == str(xs)[::-1]", "bin(abs(xs)).count('1')", f"sum(map(int, {cifras})) % 3 == 0",
+              f"sum(map(int, {cifras})) % 9 == 0", f"max(map(int, {cifras}))", f"min(map(int, {cifras}))",
+              f"len(set({cifras}))", f"sum(int(c) for c in {cifras})"]
+    return entradas, _agrupar(exprs, entradas, ("xs",))
+
+
+def tabla_dos_palabras():
+    """Dos listas de palabras: lo que comparten, tras normalizar cada palabra (espacios de los extremos, mayúsculas)."""
+    rng = random.Random(29)
+    voc = ["a", "ab", " ab", "Ab ", "b", "B", " b ", "", "casa", "Casa", " oso", "xyz", "A"]
+    entradas = [([], []), (["a"], []), ([], ["a"]), (["a"], ["A"]), ([" a "], ["a"]), (["a", "a"], ["a"])] + [
+        ([rng.choice(voc) for _ in range(rng.randint(0, 6))], [rng.choice(voc) for _ in range(rng.randint(0, 6))])
+        for _ in range(36)]
+    exprs = []
+    for norma in ("w", "w.strip()", "w.lower()", "w.strip().lower()", "w.lower().strip()"):
+        a, b = f"{{{norma} for w in xs}}", f"{{{norma} for w in ys}}"
+        for op in ("&", "-", "|", "^"):
+            exprs += [f"sorted({a} {op} {b})", f"len({a} {op} {b})", f"list({a} {op} {b})"]
+        exprs += [f"[w for w in dict.fromkeys({norma} for w in xs) if w in {b}]",
+                  f"sorted(w for w in dict.fromkeys({norma} for w in xs) if w in {b})"]
+    return entradas, _agrupar(exprs, entradas, ("xs", "ys"))
 
 
 def formas_con_claves(fn: ast.FunctionDef, entradas: list, v: tuple) -> list:
@@ -830,7 +902,8 @@ def _clase_negada(patron) -> bytes | None:
     import re._constants as K
     import re._parser as P
     import string
-    if not isinstance(patron, re.Pattern) or not (patron.flags & re.ASCII):
+    if (type(patron) is not re.Pattern or type(patron.pattern) is not str
+            or patron.flags != re.ASCII):
         return None
     try:
         arbol = P.parse(patron.pattern, patron.flags)
@@ -843,6 +916,8 @@ def _clase_negada(patron) -> bytes | None:
         if op is K.LITERAL:
             permitidos.add(chr(valor))
         elif op is K.RANGE:
+            if valor[1] > 127:
+                return None
             permitidos |= {chr(c) for c in range(valor[0], valor[1] + 1)}
         elif op is K.CATEGORY and valor is K.CATEGORY_WORD:
             permitidos |= set(string.ascii_letters + string.digits + "_")
@@ -861,28 +936,39 @@ def regex_a_translate(archivo, nombre: str, codigo: str) -> str | None:
     expresiones regulares. None si no hay nada así."""
     modulo = _modulo(archivo)
     fn = ast.parse(codigo).body[0]
+    from entrenamiento.mecanismos_reales import _builtin, _funcion, _global
+    _, tabla = _funcion(codigo, nombre)
+    if not _builtin(tabla, modulo, "str"):
+        return None
     cambiado = False
 
     class _Cambiar(ast.NodeTransformer):
+        def visit_FunctionDef(self, n):
+            return n
+
+        visit_AsyncFunctionDef = visit_ClassDef = visit_Lambda = visit_FunctionDef
+        visit_ListComp = visit_SetComp = visit_DictComp = visit_GeneratorExp = visit_FunctionDef
+
         def visit_Compare(self, n):
             nonlocal cambiado
             self.generic_visit(n)
             if not (len(n.ops) == 1 and isinstance(n.ops[0], (ast.Is, ast.IsNot)) and isinstance(n.comparators[0], ast.Constant)
                     and n.comparators[0].value is None and isinstance(n.left, ast.Call) and isinstance(n.left.func, ast.Name)
-                    and len(n.left.args) == 1 and not n.left.keywords):
+                    and len(n.left.args) == 1 and isinstance(n.left.args[0], ast.Name)
+                    and not n.left.keywords and _global(tabla, n.left.func.id)):
                 return n
             buscar = modulo.get(n.left.func.id)
-            if getattr(buscar, "__name__", "") != "search":
-                return n
-            permitidos = _clase_negada(getattr(buscar, "__self__", None))
-            if permitidos is None:
+            patron = getattr(buscar, "__self__", None)
+            permitidos = _clase_negada(patron)
+            if permitidos is None or type(buscar) is not type(patron.search) or buscar != patron.search:
                 return n
             x = ast.unparse(n.left.args[0])
-            nuevo = ast.parse(f"{x}.isascii() and not {x}.encode().translate(None, delete={permitidos!r})", mode="eval").body
+            nuevo = ast.parse(f"str.isascii({x}) and not str.encode({x}).translate(None, delete={permitidos!r})",
+                              mode="eval").body
             cambiado = True
             return nuevo if isinstance(n.ops[0], ast.Is) else ast.UnaryOp(ast.Not(), nuevo)
 
-    _Cambiar().visit(fn)
+    fn.body = [_Cambiar().visit(n) for n in fn.body]
     return ast.unparse(ast.fix_missing_locations(fn)) if cambiado else None
 
 
@@ -895,6 +981,14 @@ def atajo_por_tamano(archivo, nombre: str, codigo: str) -> list:
     requeridos = fn.args.args[:len(fn.args.args) - n_def]
     if len(requeridos) != 1:
         return []
+    # El sondeo llama solo con el argumento requerido. Una especialización no
+    # puede ignorar otro argumento que el cuerpo original sí utiliza.
+    opcionales = fn.args.args[len(requeridos):] + fn.args.kwonlyargs + fn.args.posonlyargs
+    opcionales += [a for a in (fn.args.vararg, fn.args.kwarg) if a is not None]
+    nombres_opcionales = {a.arg for a in opcionales}
+    if any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in nombres_opcionales
+           for sentencia in fn.body for n in ast.walk(sentencia)):
+        return []
     p = requeridos[0].arg
     anotacion = ast.unparse(requeridos[0].annotation) if requeridos[0].annotation is not None else ""
     # Sin tipo y solo recorrido, puede ser un generador: nada de len(p) en la guarda.
@@ -902,6 +996,10 @@ def atajo_por_tamano(archivo, nombre: str, codigo: str) -> list:
     modulo = _modulo(archivo)
     f = modulo.get(nombre)
     if f is None:
+        return []
+    from entrenamiento.mecanismos_reales import _builtin, _funcion
+    _, tabla = _funcion(codigo, nombre)
+    if not _builtin(tabla, modulo, "type", "int", "str", "len"):
         return []
     llamadas = sorted({n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
                        and callable(modulo.get(n.func.id)) and n.func.id not in dir(builtins) and n.func.id != nombre})
@@ -936,10 +1034,13 @@ def atajo_por_tamano(archivo, nombre: str, codigo: str) -> list:
                     continue
         return True
 
-    guardas = [(enteros, f"{p}.bit_length() < 1000"), (imprimibles, f"{p}.isascii() and {p}.isprintable()")]
+    guardas = [(enteros, f"{p}.bit_length() < 1000", "int"),
+               (imprimibles, f"{p}.isascii() and {p}.isprintable()", "str")]
     if not una_pasada:
-        guardas.insert(0, (textos, f"len({p}) == 1"))
-    guardas = [(e, g) for e, g in guardas if no_anade_errores(g)]
+        guardas.insert(0, (textos, f"len({p}) == 1", "str"))
+    # Los resultados se comprobaron sobre int y str exactos. Una subclase puede
+    # redefinir la iteración, el formato o los métodos de la guarda.
+    guardas = [(e, f"type({p}) is {tipo} and {g}") for e, g, tipo in guardas if no_anade_errores(g)]
     salida = []
     for entradas, guarda in guardas:
         try:
@@ -969,7 +1070,12 @@ def usar_importados(archivo, codigo: str) -> str:
     except Exception:  # noqa: BLE001
         return codigo
     import importlib
-    fn = ast.parse(codigo).body[0]
+    arbol = ast.parse(codigo)
+    if len(arbol.body) != 1 or not isinstance(arbol.body[0], ast.FunctionDef):
+        # Una candidata puede incluir constantes auxiliares ligadas fuera del def.
+        # Reescribir solo la primera sentencia perdería esas definiciones.
+        return codigo
+    fn = arbol.body[0]
     locales = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
 
     class _Cambiar(ast.NodeTransformer):
@@ -1078,9 +1184,22 @@ def especial(tablas: dict, rechazadas: set, hechos: set) -> int:
     return adoptadas
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    import argparse
+
+    global ejercicios
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--funciones", default="", help="solo estas funciones de los gimnasios (separadas por comas)")
+    elegidas = set(filter(None, parser.parse_args(argv).funciones.split(",")))
+    if elegidas:
+        todas = ejercicios
+
+        def ejercicios():  # noqa: F811 - restringe todas las pasadas de esta ejecución a las funciones pedidas
+            return [e for e in todas() if e[1] in elegidas]
     tablas = {False: tabla(False), True: tabla(True), "dos": tabla_dos(), "palabras": tabla("palabras"), "k": tabla_k(),
-              "sub": tabla_sub(), "palsub": tabla_palsub(), "ils": tabla_tres("ils"), "sii": tabla_tres("sii")}
+              "sub": tabla_sub(), "palsub": tabla_palsub(), "ils": tabla_tres("ils"), "sii": tabla_tres("sii"),
+              "dos_pal": tabla_dos_palabras(), "ik": tabla_enteros_y_texto(), "rango": tabla_rango_de_enteros(),
+              "entero": tabla_entero()}
     entradas_pila, grupos_pila = tabla_pila()
     # Solo se saltan las ya adoptadas: las rechazadas se reintentan (el vocabulario crece).
     hechos = {d["funcion"] for d in registro_vigente(REGISTRO) if d["adoptable"]}
@@ -1095,8 +1214,14 @@ def main() -> int:
             continue
         fn = ast.parse(codigo).body[0]
         anotaciones = [ast.unparse(a.annotation) if a.annotation is not None else "" for a in fn.args.args]
-        if len(anotaciones) == 2 and all(a.startswith("list") for a in anotaciones):
+        if anotaciones == ["list[str]", "list[str]"]:
+            textos = "dos_pal"
+        elif len(anotaciones) == 2 and all(a.startswith("list") for a in anotaciones):
             textos = "dos"
+        elif anotaciones == ["list[int]", "str"]:
+            textos = "ik"
+        elif anotaciones == ["list[int]", "int", "int"]:
+            textos = "rango"
         elif len(anotaciones) == 2 and anotaciones[0] in ("list", "list[int]") and anotaciones[1] in ("int", ""):
             textos = "k"
         elif anotaciones == ["str", "str"]:
@@ -1109,6 +1234,8 @@ def main() -> int:
             textos = "sii"
         elif anotaciones == ["list[str]"]:
             textos = "palabras"
+        elif anotaciones == ["int"]:
+            textos = "entero"
         elif len(anotaciones) == 1 and (anotaciones[0] == "str" or anotaciones[0].startswith("list")):
             textos = anotaciones[0] == "str"
         else:
@@ -1128,7 +1255,7 @@ def main() -> int:
         if not formas:
             continue
         # Las formas del grupo, de la más rápida a la más lenta; se prueban hasta 3 (la primera adoptable gana).
-        if textos in ("dos", "k", "sub", "palsub", "ils", "sii"):
+        if textos in ("dos", "k", "sub", "palsub", "ils", "sii", "dos_pal", "ik", "rango", "entero"):
             ordenadas = sorted(formas, key=len)
         else:
             ordenadas = sorted(formas, key=lambda e: I.coste(e, grande[textos]))

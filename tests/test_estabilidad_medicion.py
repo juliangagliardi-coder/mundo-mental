@@ -2,6 +2,7 @@
 import math
 import random
 import sys
+from unittest.mock import patch
 
 from mundo_mental import evaluador as ev
 from mundo_mental.adopcion import decidir
@@ -60,6 +61,14 @@ def test_ronda_con_una_repeticion_no_trocea():
     n = []
     ev._ronda_emparejada(lambda x: n.append(1), lambda x: n.append(2), [(1,)], [(2,)], 1, False, 1)
     assert sorted(n) == [1, 1, 2, 2]  # tipica + dirigida de cada función, una vez
+
+
+def test_ronda_conserva_un_par_real_si_los_minimos_caen_en_trozos_distintos():
+    # A/B: 1,8; B/A: 2,3. El segundo par tiene menor coste conjunto.
+    # Los mínimos independientes 1 y 2 nunca convivieron en un par.
+    with patch.object(ev, "_medir", side_effect=[1.0, 8.0, 2.0, 3.0]):
+        o, c = ev._ronda_emparejada(lambda x: x, lambda x: x, [(1,)], [], 2, False, 0, trozos=2)
+    assert o == (6.0, 0.0) and c == (4.0, 0.0)
 
 
 def test_entorno_de_medida_restaura_prioridad_y_afinidad():

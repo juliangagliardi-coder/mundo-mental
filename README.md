@@ -2,23 +2,28 @@
 
 **Un optimizador de funciones Python que aprende solo y que no necesita un modelo de lenguaje.** Busca funciones lentas, genera versiones más rápidas o más simples con reglas sobre el árbol de sintaxis (AST), con reglas que él mismo aprendió ("neuronas") y con una búsqueda por comportamiento (adivinar qué hace la función por sus salidas y reescribirla), y solo adopta un cambio si un **juez** que ejecuta las dos versiones en un subproceso aislado comprueba que hacen lo mismo y que la nueva es de verdad más rápida (≥ 10 %) o más simple. Si algo falla, el archivo vuelve a su estado anterior. Un modelo de lenguaje local es opcional.
 
-**Versión 1.0-rc1** (21 de diciembre de 2026): primer checkpoint medido y reproducible. Todo número de abajo se midió con Python 3.13 y se repite con comandos. Mundo Mental es un prototipo de investigación, no un producto terminado.
+**Versión 1.0-rc2** (22 de diciembre de 2026). Todo número de abajo se midió **dos veces seguidas** con Python 3.13 y el PC en reposo, y se repite con comandos. Mundo Mental es un prototipo de investigación, no un producto terminado.
 
-## Estado v1.0-rc1: qué funciona y qué no (cifras medidas)
+## Estado v1.0-rc2: qué funciona y qué no (cifras medidas)
 
-| Qué | Resultado | Cómo repetirlo |
+| Qué | Resultado (dos corridas) | Cómo repetirlo |
 | --- | --- | --- |
-| Pruebas | **586 de 586** pasan (corrida completa sobre una copia limpia del repositorio, 21-dic; antes, 3 corridas seguidas verdes con 556 pruebas) | `python -m pytest -q tests` |
-| Juez ante mutantes | **198 de 236** mutantes cazados (196 divergentes, 1 timeout, 1 memoria). Los **38** que sobreviven se comprobaron equivalentes al original: 20.000 entradas aleatorias cada uno más un atacante dirigido, 0 contraejemplos (evidencia empírica, no una demostración formal) | `python entrenamiento/precision.py` |
-| Falsos positivos conocidos en la biblioteca estándar | los 4 casos que antes se colaban (`typing._deduplicate_unhashable`, `operator.length_hint`, `getopt`, `types.resolve_bases`) se rechazan | `python entrenamiento/librerias.py --modulos typing,operator,getopt,types` |
-| Generalidad: mejoras reales en la biblioteca estándar de Python | **3 de 724** funciones (`ast._pad_whitespace`, `textwrap.dedent`, `_pylong.int_to_decimal_string`); en un subconjunto de módulos también `shlex.quote`. Depende de las medidas de tiempo | `python entrenamiento/librerias.py` |
-| Ancla: 10 funciones reales que expertos aceleraron (CPython, more-itertools) | mejora **7–8 de 10** según la corrida, gana al experto en **4 de 10** y mejora el propio código del experto en **3 de 10** | `python entrenamiento/ancla.py` |
-| Neuronas aprendidas (reglas que el sistema se escribió solo) | **435**, tras retirar las que el juez actual refutó | `python entrenamiento/estado_entrenamiento.py` |
+| Pruebas | **623 de 623**, las dos veces | `python -m pytest -q tests` |
+| Juez ante mutantes | **198 de 236** cazados (196 divergentes, 1 timeout, 1 memoria). Los **38** vivos se comprobaron equivalentes: 20.000 entradas cada uno más un atacante dirigido, 0 contraejemplos (evidencia empírica, no demostración) | `python entrenamiento/precision.py` |
+| Autonomía (80 funciones fijas por nombre) | **79 de 80** con todo lo que sabe; **56 de 80** solo con reglas que aprendió por sí mismo | `python entrenamiento/autonomia.py` |
+| Ancla: 10 funciones reales que expertos aceleraron (CPython, more-itertools) | mejora **9 y 8 de 10**, gana al experto en **6 de 10** y mejora el propio código del experto en **6 de 10** | `python entrenamiento/ancla.py` |
+| Biblioteca estándar de Python | **8 mejoras en 724 funciones**, las mismas en las dos corridas; comprobadas además aparte, cada una contra su original con 20.000 entradas | `python entrenamiento/librerias.py` |
+| Medición estable | 30 funciones × 5 corridas: 0 veredictos cambiantes (antes 1) | `python entrenamiento/estabilidad.py` |
+| Reglas aprendidas | **443** neuronas y 32 reglas generales; se retiraron las que el juez actual refutó | `python entrenamiento/estado_entrenamiento.py` |
+| Todo de una vez | — | `python entrenamiento/medir_todo.py` |
 
 **Limitaciones que importan:**
 
+- **Las reglas propias no llegan a la meta** (56 de 80, no 76): para la mayoría de las que faltan ninguna regla aprendida encaja con su forma.
+- **El ancla no es estable a 10 de 10**: oscila entre 8 y 9 por funciones marginales.
+
 - **El ancla no mide generalidad pura.** Las plantillas minadas salen de commits de los mismos proyectos que el ancla usa como examen. La generalidad real la miden la biblioteca estándar (3 de 724) y el conjunto ciego del gimnasio vivo.
-- **Gimnasio vivo (ejercicios nuevos y un conjunto ciego que nunca se entrena).** Su primera curva de aprendizaje dice **«NO MEJORA»**: el sistema resuelve con reglas propias 5 de 36 ejercicios ciegos y sigue en 5 de 40 al crecer el conjunto. Es honesto: todavía no hay prueba de que aprenda de lo que fabrica. Ver `docs/curva_aprendizaje.md`.
+- **Gimnasio vivo (ejercicios nuevos y un conjunto ciego que nunca se entrena).** **Todavía no hay prueba de que el entrenamiento haga aprender algo nuevo**: tras 4 horas de entrenamiento, en los mismos 36 ejercicios ciegos pasa de 5 a 6 resueltos con reglas propias, dentro del ruido. Ver `docs/curva_aprendizaje.md`.
 - **La equivalencia es empírica.** El juez compara salidas en las entradas que puede generar y atacar; no es una demostración. Hay funciones con tipos o dependencias que no entiende.
 - **La medición de tiempos tiene ruido.** Algunas adopciones cercanas al 10 % cambian de una corrida a otra; por eso se usan tres medidas, mayoría y un test estadístico (bootstrap).
 - El código de `entrenamiento/gimnasio_real/` incluye fragmentos de CPython y more-itertools bajo sus licencias: ver [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

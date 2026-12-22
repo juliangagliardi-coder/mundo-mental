@@ -10,7 +10,8 @@ sys.path.insert(0, str(RAIZ))
 RETIRADAS = ["aprendida_b9664d", "aprendida_95ffaf", "aprendida_914815", "aprendida_914815h", "aprendida_beeb43",
              "aprendida_beeb43h", "aprendida_c3840a", "aprendida_c3840ah", "aprendida_43f98eh", "aprendida_3df4de",
              "aprendida_8c3239", "aprendida_24b503", "aprendida_7114ba", "aprendida_7114bah", "aprendida_27dbfa",
-             "aprendida_27dbfah", "aprendida_531277"]
+             "aprendida_27dbfah", "aprendida_531277", "aprendida_43f98e", "aprendida_88e612", "aprendida_be1695",
+             "aprendida_be1695h", "aprendida_53bbb8"]
 
 
 def test_neuronas_refutadas_no_estan_vivas_y_figuran_como_muertas():

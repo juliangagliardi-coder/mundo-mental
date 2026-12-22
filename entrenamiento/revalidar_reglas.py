@@ -80,6 +80,66 @@ def sitios_generales(lista: list) -> list:
     return trabajo
 
 
+def _normalizada(codigo: str):
+    """La función tal como `reglas.candidatos` la entrega a cada regla: ya normalizada (o tal cual si no se deja)."""
+    import copy
+
+    from mundo_mental import reglas
+
+    original = reglas._funcion(ast.parse(codigo))
+    crudo = copy.deepcopy(original)
+    try:
+        reglas.normalizar(original)
+    except Exception:  # noqa: BLE001
+        original = crudo
+    return original
+
+
+def sitios_como_el_sistema(lista: list) -> list:
+    """Los candidatos que el sistema construye de verdad (`reglas.candidatos`): cada regla propia SOLA sobre la función ya
+    normalizada. Es lo que llega al juez en cada adopción; aplicar la regla a la función sin normalizar da otro código.
+    Se reproduce solo la parte propia (neuronas y reglas generales) para no recorrer las reglas escritas."""
+    import copy
+
+    import generalizar
+    from condiciones import neuronas
+    from mundo_mental.generalizacion import MoleculaGeneral
+    from mundo_mental.moleculas import formas_de
+
+    moleculas = neuronas()
+    generales = {n: MoleculaGeneral(r["antes"], r["despues"], condiciones=r.get("condiciones", ()))
+                 for n, r in generalizar.ya_nacidas().items()}
+    necesarias = {n: generalizar.palabras_necesarias(g) for n, g in generales.items()}
+    trabajo = []
+    for archivo, nombre, codigo in lista:
+        try:
+            base = _normalizada(codigo)
+            formas = (formas_de(base), formas_de(base, True))
+        except Exception:  # noqa: BLE001
+            continue
+        for regla, m in moleculas.items():
+            if m.primera not in formas[int(m.huecos)]:
+                continue
+            fn = copy.deepcopy(base)
+            try:
+                if m.aplicar(fn):
+                    ast.fix_missing_locations(fn)
+                    trabajo.append(("neurona", regla, archivo, nombre, codigo, ast.unparse(fn)))
+            except Exception:  # noqa: BLE001 - una regla que no sabe tratar un caso no se aplica
+                continue
+        for regla, g in generales.items():
+            if not all(p in codigo for p in necesarias[regla]):
+                continue
+            fn = copy.deepcopy(base)
+            try:
+                if g.aplicar(fn):
+                    ast.fix_missing_locations(fn)
+                    trabajo.append(("general", regla, archivo, nombre, codigo, ast.unparse(fn)))
+            except Exception:  # noqa: BLE001
+                continue
+    return trabajo
+
+
 def huella(tipo: str, regla: str, nombre: str, original: str, candidato: str) -> str:
     return hashlib.sha256(json.dumps([tipo, regla, nombre, original, candidato]).encode()).hexdigest()[:16]
 
@@ -117,14 +177,33 @@ def main(argv=None) -> int:
     parser.add_argument("--salida", type=Path, required=True)
     parser.add_argument("--hilos", type=int, default=2)
     parser.add_argument("--retirar", action="store_true", help="retira las refutadas de los módulos generados")
+    parser.add_argument("--desde-registro", action="store_true",
+                        help="con --retirar: retira las refutadas ya anotadas en --salida sin volver a enumerar los sitios")
+    parser.add_argument("--crudos", action="store_true",
+                        help="aplica cada regla a la función SIN normalizar (por defecto, como lo hace el sistema)")
     parser.add_argument("--solo", default="", help="tipos a revalidar: neurona, general (por defecto, ambos)")
     args = parser.parse_args(argv)
+    if args.desde_registro:
+        refutadas = {}
+        for r in map(json.loads, args.salida.read_text(encoding="utf-8").splitlines()):
+            if r["estado"] in CONDENAN:
+                refutadas.setdefault((r["tipo"], r["regla"]), f"{r['estado']} en `{r['funcion']}` con {r.get('contraejemplo')}")
+        vivas = {("neurona", n) for n in __import__("condiciones").neuronas()} | {
+            ("general", n) for n in __import__("generalizar").ya_nacidas()}
+        refutadas = {k: v for k, v in refutadas.items() if k in vivas}
+        if args.retirar and refutadas:
+            retirar(refutadas)
+        print(f"Retiradas {len(refutadas)} reglas: {sorted(r for _, r in refutadas)}")
+        return 0
     lista = ejercicios()
-    trabajo = []
-    if args.solo in ("", "neurona"):
-        trabajo += sitios_neuronas(lista)
-    if args.solo in ("", "general"):
-        trabajo += sitios_generales(lista)
+    if args.crudos:
+        trabajo = []
+        if args.solo in ("", "neurona"):
+            trabajo += sitios_neuronas(lista)
+        if args.solo in ("", "general"):
+            trabajo += sitios_generales(lista)
+    else:
+        trabajo = [t for t in sitios_como_el_sistema(lista) if args.solo in ("", t[0])]
     args.salida.parent.mkdir(parents=True, exist_ok=True)
     hechos = {}
     if args.salida.is_file():

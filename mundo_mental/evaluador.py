@@ -472,7 +472,7 @@ def _reducir(fn_o: Callable[..., Any], fn_c: Callable[..., Any], args: Tuple[Any
 # Medición estable (fila 4 de OBJETIVOS_V1.md): mismo veredicto en cada corrida, sin bajar el listón
 # ---------------------------------------------------------------------------------------------
 
-TROZOS_POR_RONDA = 4          # cada ronda mide cada función en trozos cortos y se queda con el mejor (como `timeit`)
+TROZOS_POR_RONDA = 4          # se conserva el par de trozos con menor tiempo conjunto
 RONDAS_MAXIMAS = 41           # tope de rondas si el resultado sigue indeciso (sigue acotado por el presupuesto de tiempo)
 UMBRALES_DE_DECISION = (0.10, -0.02)  # donde el criterio de adopción cambia de veredicto (ver `adopcion.CriterioAdopcion`)
 
@@ -549,21 +549,25 @@ def _ronda_emparejada(fn_o: Callable[..., Any], fn_c: Callable[..., Any], tipica
                       trozos: int = TROZOS_POR_RONDA) -> Tuple[Tuple[float, float], Tuple[float, float]]:
     """((típico, dirigido) del original, (típico, dirigido) del candidato) de una ronda de `repeticiones` pasadas.
 
-    Cada función se mide en `trozos` trozos cortos, alternando quién va primero; el tiempo de la ronda es el del mejor
-    trozo escalado a `repeticiones` (los pinchazos del sistema solo alargan un trozo, nunca lo acortan)."""
+    Cada función se mide en `trozos` trozos cortos, alternando quién va primero. Se escala el par adyacente con menor
+    tiempo total: tomar los mínimos por separado puede mezclar estados de carga distintos en un mismo par."""
     trozos = max(1, min(trozos, repeticiones))
     por_trozo = max(1, repeticiones // trozos)
-    mejor = {id(fn_o): [math.inf, math.inf], id(fn_c): [math.inf, math.inf]}
+    mejor = None
+    coste_mejor = math.inf
+    funciones = (fn_o, fn_c)
     for k in range(trozos):
-        for fn in ((fn_o, fn_c) if (ronda + k) % 2 == 0 else (fn_c, fn_o)):
-            registro = mejor[id(fn)]
-            registro[0] = min(registro[0], _medir(fn, tipicas, por_trozo, copiar))
-            if dirigidas:
-                registro[1] = min(registro[1], _medir(fn, dirigidas, por_trozo, copiar))
+        par = [(0.0, 0.0), (0.0, 0.0)]
+        for i in ((0, 1) if (ronda + k) % 2 == 0 else (1, 0)):
+            fn = funciones[i]
+            par[i] = (_medir(fn, tipicas, por_trozo, copiar),
+                      _medir(fn, dirigidas, por_trozo, copiar) if dirigidas else 0.0)
+        coste = sum(sum(tiempos) for tiempos in par)
+        if mejor is None or coste < coste_mejor:
+            mejor, coste_mejor = par, coste
     escala = repeticiones / por_trozo
-    o, c = mejor[id(fn_o)], mejor[id(fn_c)]
-    return ((o[0] * escala, o[1] * escala if dirigidas else 0.0),
-            (c[0] * escala, c[1] * escala if dirigidas else 0.0))
+    o, c = mejor
+    return ((o[0] * escala, o[1] * escala), (c[0] * escala, c[1] * escala))
 
 
 def _medir(fn: Callable[..., Any], entradas: Sequence[Tuple[Any, ...]], repeticiones: int, copiar: bool) -> float:
@@ -581,6 +585,26 @@ def _medir(fn: Callable[..., Any], entradas: Sequence[Tuple[Any, ...]], repetici
             fn(*copia)
             total += time.perf_counter() - inicio
     return total
+
+
+def _medir_ronda(fn_o, fn_c, tipicas, dirigidas, repeticiones, copiar, ronda):
+    """Intercala bloques del mismo tamaño para reducir la deriva de tiempo de pared.
+
+    Cada función recibe exactamente las mismas repeticiones y entradas de la
+    ronda. Los tiempos se suman antes de formar el par del bootstrap.
+    """
+    totales = [0.0, 0.0]
+    tiempos_tipicos = [0.0, 0.0]
+    funciones = (fn_o, fn_c)
+    bloque = math.ceil(repeticiones / 4)
+    for b, inicio in enumerate(range(0, repeticiones, bloque)):
+        cantidad = min(bloque, repeticiones - inicio)
+        orden = (0, 1) if (ronda + b) % 2 == 0 else (1, 0)
+        for i in orden:
+            tiempo = _medir(funciones[i], tipicas, cantidad, copiar)
+            tiempos_tipicos[i] += tiempo
+            totales[i] += tiempo + (_medir(funciones[i], dirigidas, cantidad, copiar) if dirigidas else 0.0)
+    return totales, tiempos_tipicos
 
 
 def _pistas_fiscal(fn_o: Callable, fn_c: Callable) -> Dict[str, float]:
@@ -739,10 +763,17 @@ def _trabajo_evaluacion(
         )
     # La búsqueda de divergencias añade evidencia de corrección. Sus entradas no cambian la población
     # del benchmark ni cuentan para el mínimo de casos válidos.
-    from mundo_mental.atacante import atacar
+    from mundo_mental.atacante import atacar, atacar_subclases
 
-    contraejemplo, informe.casos_atacados = atacar(fn_o, fn_c, validos, sondeo,
-        zlib.crc32(nombre_funcion.encode("utf-8")), _compara, _llamar)
+    # Subclases con métodos sobrescritos (str con `__iter__` propio...): solo en contrato abierto (biblioteca). Con
+    # anotaciones de tipo el contrato son los tipos simples; si no, `texto[::-1]` por un bucle sobre `texto` jamás se
+    # adoptaría porque una subclase absurda de str itera distinto.
+    contraejemplo, informe.casos_atacados = (atacar_subclases(fn_o, fn_c, validos, sondeo, _compara, _llamar)
+                                             if comprobar_no_hasheables else (None, 0))
+    if contraejemplo is None:
+        contraejemplo, ataques = atacar(fn_o, fn_c, validos, sondeo,
+            zlib.crc32(nombre_funcion.encode("utf-8")), _compara, _llamar)
+        informe.casos_atacados += ataques
     if contraejemplo is not None:
         diferencia = _compara(fn_o, fn_c, contraejemplo)
         if diferencia is None:
@@ -777,8 +808,9 @@ def _trabajo_evaluacion(
             with _entorno_de_medida():
                 # Calentamiento de las dos funciones (cachés, caminos de código, asignación de memoria) antes de cronometrar.
                 _medir(fn_c, entradas, 1, muta)
-                una_pasada = max(_medir(fn_o, entradas, 1, muta), 1e-7)
-                repeticiones = max(1, min(10_000, math.ceil(0.02 / una_pasada)))  # ≥ ~20 ms por ronda
+                # Mínimo de tres pasadas: una interrumpida por el planificador inflaría la calibración y dejaría demasiado pocas llamadas.
+                una_pasada = max(min(_medir(fn_o, entradas, 1, muta) for _ in range(3)), 1e-7)
+                repeticiones = max(1, min(10_000, math.ceil(0.08 / una_pasada)))  # objetivo de 80 ms por ronda
                 coste_ronda = 2 * una_pasada * repeticiones
                 rondas = max(3, min(rondas, int(presupuesto_benchmark_s / coste_ronda))) if coste_ronda else rondas
                 # Test secuencial: si el intervalo del ahorro aún contiene un umbral del criterio de adopción, se añaden

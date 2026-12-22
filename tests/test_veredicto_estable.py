@@ -3,6 +3,7 @@ import random
 
 from mundo_mental.adopcion import Complejidad, MAX_PROCESOS, veredicto_estable
 from mundo_mental.evaluador import InformeEvaluacion
+from entrenamiento.medicion import confirmar_mejora
 
 
 def informe(ahorro, razon_tipica=None, dirigida=0.55, rondas=7, ruido=0.0, rng=None):
@@ -56,17 +57,21 @@ def test_menos_complejo_sin_perder_se_adopta():
     assert d.adoptar
 
 
-def test_lo_tipico_cerca_del_limite_da_siempre_el_mismo_veredicto():
+def test_lo_tipico_cerca_del_limite_se_rechaza_siempre_igual():
     # La razón típica verdadera es 1,92 (límite 2,0) y varía entre procesos con desviación 0,11: una medición votaba al
-    # azar; con el intervalo entre procesos el veredicto es el mismo en todas las corridas.
-    veredictos = set()
+    # azar. Lo que no queda claramente por debajo del límite (margen de 0,3) no es una mejora estable: se rechaza.
     for semilla in range(30):
         rng = random.Random(semilla)
         evaluar, llamadas = secuencia(lambda i: informe(0.0, razon_tipica=rng.gauss(1.92, 0.11), rng=rng))
-        d = veredicto_estable(evaluar)
-        veredictos.add(d.adoptar)
+        assert not veredicto_estable(evaluar).adoptar
         assert len(llamadas) <= MAX_PROCESOS
-    assert veredictos == {True}
+
+
+def test_lo_tipico_claramente_por_debajo_del_limite_se_adopta_siempre():
+    for semilla in range(30):
+        rng = random.Random(semilla)
+        evaluar, _ = secuencia(lambda i: informe(0.0, razon_tipica=rng.gauss(1.4, 0.11), rng=rng))
+        assert veredicto_estable(evaluar).adoptar
 
 
 def test_lo_tipico_claramente_peor_se_rechaza_siempre():
@@ -90,3 +95,42 @@ def test_agotados_los_procesos_decide_la_media_y_lo_dice():
     d = veredicto_estable(evaluar, max_procesos=4)
     assert len(llamadas) <= 4
     assert "media" in d.motivo or "Confirmado" in d.motivo or "Rechazado" in d.motivo
+
+
+def test_medicion_real_exige_mayoria_bootstrap_aunque_un_proceso_sea_concluyente():
+    evaluar, llamadas = secuencia(lambda i: informe(0.6 if i == 1 else 0.0))
+    assert confirmar_mejora(evaluar) is None
+    assert len(llamadas) == 3
+
+    evaluar, llamadas = secuencia(lambda i: informe(0.6))
+    assert confirmar_mejora(evaluar) == 0.6
+    assert len(llamadas) >= 3
+
+
+def test_medicion_real_descarta_contraejemplo_en_tercer_proceso():
+    evaluar, _ = secuencia(lambda i: informe(0.6) if i < 3 else InformeEvaluacion("divergente"))
+    assert confirmar_mejora(evaluar) is None
+
+
+def test_registro_stdlib_exige_evidencia_de_tres_medidas_y_ataques():
+    from entrenamiento.librerias import adopcion_confirmada
+
+    buena = dict(estado="equivalente", casos_atacados=128, adoptar=True, bootstrap_inferior=0.2)
+    mala = dict(buena, adoptar=False, bootstrap_inferior=0.07)
+    assert adopcion_confirmada([buena, mala, buena])
+    assert not adopcion_confirmada([buena, buena])
+    assert not adopcion_confirmada([buena, mala, mala, buena])
+    assert not adopcion_confirmada([buena, buena, dict(buena, casos_atacados=0)])
+    assert not adopcion_confirmada([buena, buena, dict(buena, estado="divergente")])
+
+
+def test_stdlib_distingue_generador_propio_de_auxiliar_consumido():
+    import ast
+    from entrenamiento.librerias import _es_generadora
+
+    propia = ast.parse("def f():\n    yield 1\n").body[0]
+    interna = ast.parse("def f():\n    def g():\n        yield 1\n    return list(g())\n").body[0]
+    valor_por_defecto = ast.parse("def f():\n    def g(x=(yield 1)):\n        pass\n    return g()\n").body[0]
+    assert _es_generadora(propia)
+    assert not _es_generadora(interna)
+    assert _es_generadora(valor_por_defecto)

@@ -1,19 +1,33 @@
 """Confirmación independiente de mejoras de rendimiento en código real."""
 
+from statistics import median
 from typing import Callable
 
-from mundo_mental.adopcion import veredicto_estable
+from mundo_mental.adopcion import decidir, veredicto_estable
 from mundo_mental.evaluador import InformeEvaluacion
 
 
 def confirmar_mejora(evaluar: Callable[[], InformeEvaluacion]) -> float | None:
-    """Ahorro medio entre procesos si el veredicto estable (`adopcion.veredicto_estable`) es adoptar; None si no.
+    """Exige la mayoría de tres contrastes bootstrap y el veredicto estable."""
+    informes = []
+    votos = 0
+    for _ in range(3):
+        informe = evaluar()
+        if not informe.equivalente:
+            return None
+        informes.append(informe)
+        votos += decidir(informe).adoptar
+        if votos + 3 - len(informes) < 2:
+            return None
 
-    Antes eran tres medidas y la mediana, con dos victorias bastando: una mejora cercana a un umbral salía adoptada o
-    rechazada según la corrida. Ahora se repite en procesos nuevos mientras el intervalo del 95 % aún contenga un
-    umbral del criterio (el criterio es el mismo)."""
-    decision = veredicto_estable(evaluar)
-    return decision.mejora if decision.adoptar else None
+    pendientes = iter(informes)
+
+    def medir():
+        informe = next(pendientes, None)
+        return informe if informe is not None else evaluar()
+
+    decision = veredicto_estable(medir)
+    return median(i.mejora for i in informes) if decision.adoptar else None
 
 
 def confirmar_con_despacho(fuente, original, candidata, nombre, archivo, casos, evaluar, *, biblioteca=False):
