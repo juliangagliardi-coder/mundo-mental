@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | Pruebas | **623 de 623**, las dos veces | `python -m pytest -q tests` |
 | Juez ante mutantes | **198 de 236** cazados (196 divergentes, 1 timeout, 1 memoria). Los **38** vivos se comprobaron equivalentes: 20.000 entradas cada uno más un atacante dirigido, 0 contraejemplos (evidencia empírica, no demostración) | `python entrenamiento/precision.py` |
-| Autonomía (80 funciones fijas por nombre) | **79 de 80** con todo lo que sabe; **56 de 80** solo con reglas que aprendió por sí mismo | `python entrenamiento/autonomia.py` |
+| Autonomía (80 funciones fijas por nombre) | **79 de 80** con todo lo que sabe; **56 de 80** solo con reglas que aprendió por sí mismo. **Cifras infladas: no prueban que generalice** (ver la corrección de abajo) | `python entrenamiento/autonomia.py` |
 | Ancla: 10 funciones reales que expertos aceleraron (CPython, more-itertools) | mejora **9 y 8 de 10**, gana al experto en **6 de 10** y mejora el propio código del experto en **6 de 10** | `python entrenamiento/ancla.py` |
 | Biblioteca estándar de Python | **8 mejoras en 724 funciones**, las mismas en las dos corridas; comprobadas además aparte, cada una contra su original con 20.000 entradas | `python entrenamiento/librerias.py` |
 | Medición estable | 30 funciones × 5 corridas: 0 veredictos cambiantes (antes 1) | `python entrenamiento/estabilidad.py` |
@@ -19,10 +19,11 @@
 
 **Limitaciones que importan:**
 
+- **CORRECCIÓN (24 de diciembre de 2026): las dos cifras de autonomía (79 y 56 de 80) están infladas.** Las reglas aprendidas de esta versión nombran a 37 de esas 80 funciones, porque nacieron de ellas o se comprobaron con ellas. Miden en parte lo que el sistema ya había visto, así que no deben leerse como capacidad ante funciones nuevas.
 - **Las reglas propias no llegan a la meta** (56 de 80, no 76): para la mayoría de las que faltan ninguna regla aprendida encaja con su forma.
 - **El ancla no es estable a 10 de 10**: oscila entre 8 y 9 por funciones marginales.
 
-- **El ancla no mide generalidad pura.** Las plantillas minadas salen de commits de los mismos proyectos que el ancla usa como examen. La generalidad real la miden la biblioteca estándar (3 de 724) y el conjunto ciego del gimnasio vivo.
+- **El ancla no mide generalidad pura.** Las plantillas minadas salen de commits de los mismos proyectos que el ancla usa como examen. La generalidad real la miden la biblioteca estándar (8 de 724) y el conjunto ciego del gimnasio vivo.
 - **Gimnasio vivo (ejercicios nuevos y un conjunto ciego que nunca se entrena).** **Todavía no hay prueba de que el entrenamiento haga aprender algo nuevo**: tras 4 horas de entrenamiento, en los mismos 36 ejercicios ciegos pasa de 5 a 6 resueltos con reglas propias, dentro del ruido. Ver `docs/curva_aprendizaje.md`.
 - **La equivalencia es empírica.** El juez compara salidas en las entradas que puede generar y atacar; no es una demostración. Hay funciones con tipos o dependencias que no entiende.
 - **La medición de tiempos tiene ruido.** Algunas adopciones cercanas al 10 % cambian de una corrida a otra; por eso se usan tres medidas, mayoría y un test estadístico (bootstrap).
